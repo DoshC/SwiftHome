@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SwiftHome" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/sh_background</item>
+        <item name="android:colorAccent">@color/sh_accent</item>
+        <item name="android:windowShowWallpaper">false</item>
+    </style>
+</resources>

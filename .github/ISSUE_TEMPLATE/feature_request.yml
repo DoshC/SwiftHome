@@ -1,0 +1,29 @@
+name: 💡 Feature request
+description: Suggest an idea for SwiftHome.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: Project principles
+      options:
+        - label: This works with a TV remote (D-pad) only.
+          required: true
+        - label: This does not require sending data off the device.
+          required: true

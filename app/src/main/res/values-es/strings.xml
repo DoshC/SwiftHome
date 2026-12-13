@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_hint">Busca apps, películas y series</string>
+    <string name="row_apps">Aplicaciones</string>
+    <string name="error_launch">No se pudo abrir esta app</string>
+    <string name="error_search">La búsqueda no está disponible en este dispositivo</string>
+</resources>

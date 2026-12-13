@@ -1,0 +1,16 @@
+<!-- SwiftHome mark: double forward chevron on a rounded square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0B0D12"
+        android:pathData="M24,0h60a24,24 0,0 1,24 24v60a24,24 0,0 1,-24 24h-60a24,24 0,0 1,-24 -24v-60a24,24 0,0 1,24 -24z" />
+    <path
+        android:fillColor="#4F8CFF"
+        android:pathData="M30,34 L52,54 L30,74 L40,74 L62,54 L40,34 Z" />
+    <path
+        android:fillColor="#F2F4F8"
+        android:pathData="M50,34 L72,54 L50,74 L60,74 L82,54 L60,34 Z" />
+</vector>

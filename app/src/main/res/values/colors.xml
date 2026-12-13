@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sh_background">#0B0D12</color>
+    <color name="sh_surface">#1A1D26</color>
+    <color name="sh_surface_focus">#2A2F3D</color>
+    <color name="sh_accent">#4F8CFF</color>
+    <color name="sh_text">#F2F4F8</color>
+    <color name="sh_text_dim">#8A90A0</color>
+</resources>
