@@ -14,6 +14,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.swifthome.launcher.cleanup.CleanupActivity
+import dev.swifthome.launcher.perf.PerformanceActivity
 import java.util.concurrent.Executors
 
 /**
@@ -150,6 +151,16 @@ class PanelOverlay(private val context: Context) {
         override fun onCleanup() {
             hide()
             start(Intent(context, CleanupActivity::class.java))
+        }
+
+        override fun onTmdb() {
+            hide()
+            start(Intent(context, TmdbKeyActivity::class.java))
+        }
+
+        override fun onPerformance() {
+            hide()
+            start(Intent(context, PerformanceActivity::class.java))
         }
 
         override fun onYouTube() {

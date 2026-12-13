@@ -33,6 +33,8 @@ class SidePanel(
         fun onTvSettings()
         fun onYouTube()
         fun onCleanup()
+        fun onPerformance()
+        fun onTmdb()
         fun onLaunch(entry: AppEntry)
     }
 
@@ -157,6 +159,11 @@ class SidePanel(
             addNav(R.drawable.ic_play, label) { actions.onYouTube() }
         }
         addNav(R.drawable.ic_clean, R.string.nav_cleanup) { actions.onCleanup() }
+        addNav(R.drawable.ic_speed, R.string.nav_performance) { actions.onPerformance() }
+        // Recommendations need each person's own free TMDB key: shown until one is set.
+        if (dev.swifthome.launcher.ambient.Picks(ctx).apiKey.isBlank()) {
+            addNav(R.drawable.ic_play, R.string.nav_tmdb) { actions.onTmdb() }
+        }
 
         listTitle = TextView(ctx).apply {
             setTextColor(t.textDim)

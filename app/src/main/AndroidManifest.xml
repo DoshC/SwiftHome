@@ -13,6 +13,9 @@
     <!-- Screensaver only: landscape photos, weather and trending titles. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Performance check: cable or Wi-Fi, signal strength and band. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- A launcher lists every installed app; "Clean up TV" also needs to see disabled system apps. -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -63,6 +66,25 @@
         <activity
             android:name=".TemplatePickerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".custom.CustomizeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".TmdbKeyActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".perf.PerformanceActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:screenOrientation="landscape" />

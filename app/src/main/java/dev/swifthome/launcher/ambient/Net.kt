@@ -55,11 +55,21 @@ internal object Net {
         if (bounds.outWidth <= 0) return null
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= maxW && bounds.outHeight / (sample * 2) >= maxH) sample *= 2
+        // inSampleSize only halves; scale the rest of the way in the decoder so a
+        // 1.9x-too-big photo doesn't stay 1.9x too big (3.6x the memory).
+        val w = bounds.outWidth / sample
+        val h = bounds.outHeight / sample
+        val scale = maxOf(maxW.toFloat() / w, maxH.toFloat() / h) // "cover", like CENTER_CROP
         return BitmapFactory.decodeFile(
             file.path,
             BitmapFactory.Options().apply {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.RGB_565
+                if (scale < 0.95f) {
+                    inScaled = true
+                    inDensity = w
+                    inTargetDensity = (w * scale).toInt().coerceAtLeast(1)
+                }
             },
         )
     }

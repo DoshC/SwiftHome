@@ -34,6 +34,11 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import dev.swifthome.launcher.ambient.AmbientController
 import dev.swifthome.launcher.cleanup.CleanupActivity
+import dev.swifthome.launcher.custom.CustomHome
+import dev.swifthome.launcher.custom.CustomizeActivity
+import dev.swifthome.launcher.custom.HomeLayout
+import dev.swifthome.launcher.custom.Wallpapers
+import dev.swifthome.launcher.perf.PerformanceActivity
 import dev.swifthome.launcher.ambient.Landscapes
 import dev.swifthome.launcher.ambient.Net
 import dev.swifthome.launcher.ambient.Pick
@@ -89,6 +94,9 @@ class MainActivity : Activity() {
     private var apps: List<AppEntry> = emptyList()
     private var focusBeforePanel: View? = null
 
+    // "Your way" template: the user's own rows.
+    private lateinit var customHome: CustomHome
+
     // HERO templates: landscape intro shown when the TV turns on; any key reveals the apps.
     private var introView: View? = null
     private var intro: AmbientController? = null
@@ -125,6 +133,15 @@ class MainActivity : Activity() {
 
         content = findViewById(R.id.content)
         sidePanel = SidePanel(findViewById(R.id.side_panel), panelActions)
+        customHome = CustomHome(
+            activity = this,
+            scroll = findViewById(R.id.custom_scroll),
+            io = io,
+            hint = findViewById(R.id.hint_templates),
+            launch = ::launch,
+            openCustomize = ::openCustomize,
+            openSearch = ::openSearch,
+        )
 
         ignoreBack()
         ContextCompat.registerReceiver(
@@ -149,7 +166,10 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         applyTemplate(store.current)
+        if (applied?.layout == AppLayout.CUSTOM) applyCustomLook()
         refreshApps()
+        // Google TV: the Home key needs HomeService; offer to switch it on (once per start).
+        if (store.selected != null) HomeSetup.maybeAsk(this)
         // Also greet when coming back right after the TV woke from standby.
         val justWoke = SystemClock.elapsedRealtime() - screenOnAt < SCREEN_ON_WINDOW_MS
         if (introRequested || justWoke) {
@@ -162,9 +182,29 @@ class MainActivity : Activity() {
     override fun onStop() {
         // Leaving for an app: drop the intro and its photos right away.
         hideIntro(animate = false)
-        landscape = null // ~4 MB; a fresh landscape is picked on the next visit
+        if (customHome.isMoving) customHome.finishMove() // HOME/app opened mid-move: keep the spot
+        landscape = null // a fresh landscape is picked on the next visit
         heroEntry = null
+        heroPick = null
+        // Don't keep the backdrop (and its GPU texture) while the user watches
+        // another app; it is reloaded for the focused card when we come back.
+        ui.removeCallbacks(nextYouTube)
+        findViewById<ImageView>(R.id.backdrop).apply {
+            animate().cancel()
+            setImageDrawable(null)
+        }
         super.onStop()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // In the background (or the system is short on RAM): drop rebuildable caches.
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            wallpaperImage = null
+            ambientCache.clear()
+            pickAdapter.trimImages()
+            customHome.trimImages()
+        }
     }
 
     private fun showIntro() {
@@ -208,7 +248,7 @@ class MainActivity : Activity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         when (keyCode) {
             KeyEvent.KEYCODE_MENU -> {
-                openTemplatePicker()
+                if (applied?.layout == AppLayout.CUSTOM) openCustomize() else openTemplatePicker()
                 return true
             }
             // A launcher is the bottom of the stack: Back only drives the panel (API < 33).
@@ -230,6 +270,7 @@ class MainActivity : Activity() {
 
     /** HERO: Back opens the panel, folds its app list, or closes it. Elsewhere it does nothing. */
     private fun onBack() {
+        if (applied?.layout == AppLayout.CUSTOM && customHome.isMoving) customHome.finishMove()
         if (applied?.layout != AppLayout.HERO) return
         when {
             !sidePanel.isOpen -> openPanel()
@@ -244,6 +285,8 @@ class MainActivity : Activity() {
             if (event.action == KeyEvent.ACTION_UP) hideIntro()
             return true
         }
+        // "Your way": while moving an app the arrows carry it.
+        if (applied?.layout == AppLayout.CUSTOM && customHome.handleKey(event)) return true
         if (applied?.layout == AppLayout.HERO && event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> if (!sidePanel.isOpen && atLeftEdge()) {
@@ -326,6 +369,16 @@ class MainActivity : Activity() {
             startActivity(Intent(this@MainActivity, CleanupActivity::class.java))
         }
 
+        override fun onTmdb() {
+            closePanel()
+            startActivity(Intent(this@MainActivity, TmdbKeyActivity::class.java))
+        }
+
+        override fun onPerformance() {
+            closePanel()
+            startActivity(Intent(this@MainActivity, PerformanceActivity::class.java))
+        }
+
         override fun onYouTube() {
             closePanel()
             startActivity(Intent(this@MainActivity, YouTubeLoginActivity::class.java))
@@ -387,6 +440,60 @@ class MainActivity : Activity() {
         appRow.clipToPadding = grid
         applyHeroLayout(t)
         adapter.setTemplate(t)
+
+        val custom = t.layout == AppLayout.CUSTOM
+        findViewById<View>(R.id.custom_scroll).visibility = if (custom) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.row_title).visibility = if (custom) View.GONE else View.VISIBLE
+        appRow.visibility = if (custom) View.GONE else View.VISIBLE
+        // "Your way" places the clock and the search bar itself, as blocks.
+        (findViewById<View>(R.id.search_bar).parent as View).visibility = if (custom) View.GONE else View.VISIBLE
+        if (!custom) findViewById<TextView>(R.id.hint_templates).setText(R.string.hint_templates)
+    }
+
+    /** "Your way": the background color is the user's choice. */
+    /** "Your way": the user's background - a color, a gradient or a picture under a dark veil. */
+    private fun applyCustomLook() {
+        val layout = HomeLayout.load(this)
+        findViewById<View>(R.id.root).background = Wallpapers.base(layout)
+        val backdrop = findViewById<ImageView>(R.id.backdrop)
+        val scrim = findViewById<View>(R.id.scrim)
+        if (!Wallpapers.isImage(layout.wallpaper)) {
+            backdrop.visibility = View.GONE
+            scrim.visibility = View.GONE
+            wallpaperImage = null
+            return
+        }
+        backdrop.visibility = View.VISIBLE
+        backdrop.alpha = 1f
+        backdrop.scaleType = ImageView.ScaleType.CENTER_CROP
+        scrim.visibility = View.VISIBLE
+        scrim.background = Styles.wallpaperVeil()
+        val key = layout.wallpaper + "@" + Wallpapers.customFile(this).lastModified() + "@" + (System.currentTimeMillis() / 86_400_000L)
+        wallpaperImage?.takeIf { it.first == key }?.let {
+            backdrop.setImageDrawable(it.second)
+            return
+        }
+        val m = resources.displayMetrics
+        io.execute {
+            val bmp = Wallpapers.imageFile(applicationContext, layout)?.let {
+                Net.decode(it, m.widthPixels * BACKDROP_RES / 3, m.heightPixels * BACKDROP_RES / 3)
+            }
+            ui.post {
+                if (isDestroyed || applied?.layout != AppLayout.CUSTOM || bmp == null) return@post
+                val d = BitmapDrawable(resources, bmp)
+                wallpaperImage = key to d
+                backdrop.alpha = 0f
+                backdrop.setImageDrawable(d)
+                backdrop.animate().alpha(1f).setDuration(FADE_MS * 3).start()
+            }
+        }
+    }
+
+    // "Your way" picture wallpaper, kept while the home is visible (dropped when hidden).
+    private var wallpaperImage: Pair<String, BitmapDrawable>? = null
+
+    private fun openCustomize() {
+        startActivity(Intent(this, CustomizeActivity::class.java))
     }
 
     /** Switches the screen between the cinematic HERO arrangement and the plain one. */
@@ -527,7 +634,7 @@ class MainActivity : Activity() {
             val bmp = listOf(video.thumbHd, video.thumbSd).firstNotNullOfOrNull { url ->
                 try {
                     val file = File(cacheDir, "yt_" + Integer.toHexString(url.hashCode()) + ".jpg")
-                    Net.decode(Net.cached(url, file), m.widthPixels, m.heightPixels)
+                    Net.decode(Net.cached(url, file), m.widthPixels * BACKDROP_RES / 3, m.heightPixels * BACKDROP_RES / 3)
                 } catch (_: Exception) {
                     null
                 }
@@ -560,7 +667,7 @@ class MainActivity : Activity() {
         val m = resources.displayMetrics
         io.execute {
             val bmp = try {
-                Landscapes(applicationContext).next()?.let { (_, file) -> Net.decode(file, m.widthPixels, m.heightPixels) }
+                Landscapes(applicationContext).next()?.let { (_, file) -> Net.decode(file, m.widthPixels * BACKDROP_RES / 3, m.heightPixels * BACKDROP_RES / 3) }
             } catch (_: Exception) {
                 null
             }
@@ -582,7 +689,7 @@ class MainActivity : Activity() {
         val m = resources.displayMetrics
         val url = Picks.imageUrl(pick, "w1280")
         val file = File(cacheDir, "hero_" + Integer.toHexString(url.hashCode()) + ".jpg")
-        Net.decode(Net.cached(url, file), m.widthPixels, m.heightPixels)
+        Net.decode(Net.cached(url, file), m.widthPixels * BACKDROP_RES / 3, m.heightPixels * BACKDROP_RES / 3)
     } catch (_: Exception) {
         null
     }
@@ -700,6 +807,10 @@ class MainActivity : Activity() {
                 this.apps = apps
                 adapter.submit(apps)
                 applied?.let { sidePanel.bind(it, apps) }
+                applied?.takeIf { it.layout == AppLayout.CUSTOM }?.let { t ->
+                    customHome.bind(t, apps)
+                    customHome.focusFirst()
+                }
                 if (applied?.layout == AppLayout.HERO) {
                     loadPicks()
                     // Start on the first card so the featured block is never empty.
@@ -789,6 +900,10 @@ class MainActivity : Activity() {
         private const val HERO_DELAY_MS = 180L
         private const val FADE_MS = 120L
         private const val BACKDROP_ALPHA = 0.85f
+
+        // Backdrops sit dimmed under a scrim: 2/3 of the screen resolution looks the
+        // same and needs ~half the memory (1280x720 RGB_565 = 1.8 MB on a 1080p UI).
+        private const val BACKDROP_RES = 2
         private const val PANEL_DIM_MS = 180L
         private const val INTRO_FADE_MS = 450L
         private const val SHELF_ANIM_MS = 220L

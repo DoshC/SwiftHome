@@ -4,7 +4,10 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -36,22 +39,36 @@ class Picks(private val context: Context) {
     val apiKey: String
         get() = prefs.getString("tmdb_key", null).orEmpty().trim()
 
-    fun load(max: Int = 10): List<Pick> {
+    /**
+     * Titles on the installed streaming services. [only] narrows it to some apps
+     * (null = all), [kind] is "all", "movie" or "tv", [sort] "popular", "top" or "new".
+     */
+    fun load(max: Int = 10, only: Set<String>? = null, kind: String = "all", sort: String = "popular"): List<Pick> {
         val key = apiKey
         if (key.isBlank()) return emptyList()
         val lang = Locale.getDefault().toLanguageTag()
         // Streaming catalogs are per country: prefer the detected one over the UI locale.
         val region = prefs.getString("loc_country", null)?.takeIf { it.length == 2 }
             ?: Locale.getDefault().country.ifEmpty { "US" }
+        val usable: (String) -> Boolean = { installed(it) && (only == null || it in only) }
         // Only services whose TV app is installed: no cinema releases or titles you can't open.
-        val services = APPS.filterValues { pkgs -> pkgs.any(::installed) }.keys
+        val services = APPS.filterValues { pkgs -> pkgs.any(usable) }.keys
         if (services.isEmpty()) return emptyList()
         // "%7C" is an encoded "|": any of these services.
-        val filter = "with_watch_providers=" + services.joinToString("%7C") +
-            "&watch_region=$region&with_watch_monetization_types=flatrate" +
-            "&sort_by=popularity.desc&language=$lang"
-        val movies = get(key, "/discover/movie?$filter").getJSONArray("results")
-        val shows = get(key, "/discover/tv?$filter").getJSONArray("results")
+        val base = "with_watch_providers=" + services.joinToString("%7C") +
+            "&watch_region=$region&with_watch_monetization_types=flatrate&language=$lang"
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        fun query(type: String): String {
+            val date = if (type == "movie") "primary_release_date" else "first_air_date"
+            return base + "&" + when (sort) {
+                "top" -> "sort_by=vote_average.desc&vote_count.gte=300"
+                "new" -> "sort_by=$date.desc&$date.lte=$today&vote_count.gte=20"
+                else -> "sort_by=popularity.desc"
+            }
+        }
+        val none = JSONArray()
+        val movies = if (kind == "tv") none else get(key, "/discover/movie?" + query("movie")).getJSONArray("results")
+        val shows = if (kind == "movie") none else get(key, "/discover/tv?" + query("tv")).getJSONArray("results")
 
         // Alternate movies and shows so the shelf is mixed.
         val candidates = ArrayList<Pair<String, JSONObject>>()
@@ -65,7 +82,7 @@ class Picks(private val context: Context) {
             if (picks.size >= max) break
             val backdrop = r.optString("backdrop_path").takeIf { it.isNotEmpty() && it != "null" } ?: continue
             // Double-check which installed app has it in this country.
-            val provider = provider(key, type, r.getLong("id"), region) ?: continue
+            val provider = provider(key, type, r.getLong("id"), region, usable) ?: continue
             picks += Pick(
                 title = r.optString(if (type == "movie") "title" else "name"),
                 year = r.optString(if (type == "movie") "release_date" else "first_air_date").take(4),
@@ -79,13 +96,19 @@ class Picks(private val context: Context) {
     }
 
     /** First subscription service for [region] whose TV app is installed. */
-    private fun provider(key: String, type: String, id: Long, region: String): Pair<String, String>? = try {
+    private fun provider(
+        key: String,
+        type: String,
+        id: Long,
+        region: String,
+        usable: (String) -> Boolean,
+    ): Pair<String, String>? = try {
         val flat = get(key, "/$type/$id/watch/providers")
             .optJSONObject("results")?.optJSONObject(region)?.optJSONArray("flatrate")
         (0 until (flat?.length() ?: 0)).asSequence()
             .map { flat!!.getJSONObject(it) }
             .mapNotNull { p ->
-                APPS[p.optInt("provider_id")]?.firstOrNull(::installed)?.let { p.optString("provider_name") to it }
+                APPS[p.optInt("provider_id")]?.firstOrNull(usable)?.let { p.optString("provider_name") to it }
             }
             .firstOrNull()
     } catch (_: Exception) {
@@ -153,6 +176,30 @@ class Picks(private val context: Context) {
                 cache = it
                 cachedAt = System.currentTimeMillis()
             }
+        }
+
+        // "Your way" picture rows with their own filters: filter key -> (time, picks).
+        private val filtered = ConcurrentHashMap<String, Pair<Long, List<Pick>>>()
+
+        /** Like [cached], with the filters of [load]. Blocking: call from a background thread. */
+        fun cachedFiltered(context: Context, only: Set<String>?, kind: String, sort: String, max: Int = 16): List<Pick> {
+            val key = "${only?.sorted()}|$kind|$sort|$max"
+            filtered[key]?.takeIf { System.currentTimeMillis() - it.first < TTL_MS }?.let { return it.second }
+            return Picks(context.applicationContext).load(max, only, kind, sort).also {
+                filtered[key] = System.currentTimeMillis() to it
+            }
+        }
+
+        /** Installed streaming apps TMDB knows, as package -> app name (for the settings). */
+        fun installedServices(context: Context): List<Pair<String, String>> {
+            val pm = context.packageManager
+            return APPS.values.flatten().distinct().mapNotNull { pkg ->
+                try {
+                    pkg to pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                } catch (_: PackageManager.NameNotFoundException) {
+                    null
+                }
+            }.sortedBy { it.second.lowercase() }
         }
 
         // Most popular title per streaming app (Netflix, Prime...): package -> (time, pick).

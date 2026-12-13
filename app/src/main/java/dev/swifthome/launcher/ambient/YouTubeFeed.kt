@@ -129,7 +129,7 @@ class YouTubeFeed(context: Context) {
 
     /** Newest uploads across subscriptions (cached ~1 h). Blocking: background thread only. */
     fun latest(max: Int = 4): List<YouTubeVideo> {
-        cache[KEY]?.takeIf { System.currentTimeMillis() - it.first < TTL_MS }?.let { return it.second }
+        cache[KEY]?.takeIf { System.currentTimeMillis() - it.first < TTL_MS }?.let { return it.second.take(max) }
         if (!isConnected) return emptyList()
         var token = (if (accountName != null) accountToken() else accessToken()) ?: return emptyList()
 
@@ -163,9 +163,10 @@ class YouTubeFeed(context: Context) {
             videos += YouTubeVideo(id, s.optString("title"), s.optString("channelTitle"), s.optString("publishedAt"))
         }
         // ISO-8601 timestamps sort correctly as text.
-        val result = videos.sortedByDescending { it.publishedAt }.take(max)
+        // Cache them all: the YouTube tile wants a few, the "Your way" row up to a dozen.
+        val result = videos.sortedByDescending { it.publishedAt }
         cache[KEY] = System.currentTimeMillis() to result
-        return result
+        return result.take(max)
     }
 
     // --- Plumbing ------------------------------------------------------------

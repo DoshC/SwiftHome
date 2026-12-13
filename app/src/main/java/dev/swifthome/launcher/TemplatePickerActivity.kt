@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
@@ -51,6 +52,11 @@ class TemplatePickerActivity : Activity() {
             card.setOnFocusChangeListener { v, hasFocus ->
                 val scale = if (hasFocus) 1.06f else 1f
                 v.animate().scaleX(scale).scaleY(scale).setDuration(120L).start()
+                // Keep the focused card centered: the default "just make it visible"
+                // scroll ignores the padding and the scale-up, clipping the last card.
+                if (hasFocus) (list.parent as? HorizontalScrollView)?.let { sv ->
+                    sv.post { sv.smoothScrollTo(v.left + v.width / 2 - sv.width / 2 + sv.paddingStart, 0) }
+                }
             }
             card.setOnClickListener {
                 store.select(t)
