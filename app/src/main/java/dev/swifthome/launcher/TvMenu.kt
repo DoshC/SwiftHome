@@ -74,7 +74,9 @@ object TvMenu {
         }
 
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        items.forEach { item -> list.addView(row(activity, item) { dialog.dismiss(); list.post(item.action) }) }
+        // Run the choice on the main window: views of the closed dialog never run posted work.
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        items.forEach { item -> list.addView(row(activity, item) { dialog.dismiss(); main.post(item.action) }) }
         // Long lists scroll inside the panel instead of growing past the screen.
         val maxList = (activity.resources.displayMetrics.heightPixels * 0.7f).toInt()
         val scroll = ScrollView(activity).apply {
