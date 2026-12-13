@@ -1,5 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- TV-first: no touchscreen required, Leanback supported. -->
     <uses-feature
@@ -8,6 +9,14 @@
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
+
+    <!-- Screensaver only: landscape photos, weather and trending titles. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- A launcher lists every installed app; "Clean up TV" also needs to see disabled system apps. -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
 
     <!-- Package visibility (Android 11+): see launchable apps only. -->
     <queries>
@@ -57,5 +66,43 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".cleanup.CleanupActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".YouTubeLoginActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <!-- Home key + boot: makes SwiftHome the real home screen on Google TV. -->
+        <service
+            android:name=".HomeService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/home_service" />
+        </service>
+
+        <!-- Screensaver (Android "Daydream"): landscapes, clock, weather, picks. -->
+        <service
+            android:name=".ambient.AmbientDream"
+            android:exported="true"
+            android:label="@string/dream_name"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

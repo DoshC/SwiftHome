@@ -1,8 +1,14 @@
 package dev.swifthome.launcher
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 
 /** Builds template-colored drawables in code (no per-template XML needed). */
@@ -27,7 +33,7 @@ object Styles {
         val focused = GradientDrawable().apply {
             cornerRadius = radius
             setColor(t.surfaceFocus)
-            setStroke(dp(context, strokeDp), t.accent)
+            if (t.focusBorder) setStroke(dp(context, strokeDp), t.accent)
         }
         val idle = GradientDrawable().apply {
             cornerRadius = radius
@@ -38,5 +44,40 @@ object Styles {
             addState(intArrayOf(android.R.attr.state_selected), focused)
             addState(intArrayOf(), idle)
         }
+    }
+
+    /** Darkens the backdrop towards the bottom and the left so text stays readable. */
+    fun heroScrim(t: Template): Drawable {
+        val rgb = t.background and 0x00FFFFFF
+        val bottom = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(rgb or (0x40 shl 24), rgb, rgb or (0xD9 shl 24), t.background),
+        )
+        val left = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(rgb or (0xCC shl 24), rgb or (0x33 shl 24), rgb),
+        )
+        return LayerDrawable(arrayOf(bottom, left))
+    }
+
+    /**
+     * Ambient backdrop: the drawable squeezed into a tiny bitmap. When the view
+     * stretches it to full screen, bilinear filtering turns it into a soft blur
+     * of the app's colors - no RenderEffect, works on any API level, ~1 KB.
+     */
+    fun ambient(source: Drawable): Bitmap? {
+        val copy = source.constantState?.newDrawable()?.mutate() ?: return null
+        val big = Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888)
+        copy.setBounds(0, 0, 64, 36)
+        copy.draw(Canvas(big))
+        val small = Bitmap.createScaledBitmap(big, 12, 7, true)
+        big.recycle()
+        // Richer + darker, so white banners don't wash the screen out.
+        val tone = ColorMatrix().apply { setSaturation(1.5f) }
+        tone.postConcat(ColorMatrix().apply { setScale(0.5f, 0.5f, 0.5f, 1f) })
+        val out = Bitmap.createBitmap(small.width, small.height, Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(small, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(tone) })
+        small.recycle()
+        return out
     }
 }

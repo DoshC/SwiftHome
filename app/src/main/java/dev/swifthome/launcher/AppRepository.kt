@@ -22,11 +22,12 @@ class AppRepository(private val context: Context) {
             for (info in pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)) {
                 val ai = info.activityInfo
                 if (ai.packageName == self || !seen.add(ai.packageName)) continue
-                val icon = (if (preferBanner) ai.loadBanner(pm) else null) ?: ai.loadIcon(pm)
+                val banner = if (preferBanner) ai.loadBanner(pm) else null
                 result += AppEntry(
                     label = info.loadLabel(pm).toString(),
                     component = ComponentName(ai.packageName, ai.name),
-                    icon = icon,
+                    icon = banner ?: ai.loadIcon(pm),
+                    isBanner = banner != null,
                 )
             }
         }

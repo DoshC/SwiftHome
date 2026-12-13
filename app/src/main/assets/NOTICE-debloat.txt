@@ -1,0 +1,5 @@
+debloat.json is derived from the Universal Android Debloater (next generation)
+package lists - https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation
+Copyright (c) the Universal Debloater Alliance contributors. Licensed under GPL-3.0.
+Only entries marked "Recommended" are included; descriptions are shortened.
+Regenerate with: node tools/build-debloat-list.mjs <uad_lists.json>

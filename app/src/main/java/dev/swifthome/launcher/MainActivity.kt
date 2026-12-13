@@ -4,19 +4,43 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
 import android.window.OnBackInvokedDispatcher
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import dev.swifthome.launcher.ambient.AmbientController
+import dev.swifthome.launcher.cleanup.CleanupActivity
+import dev.swifthome.launcher.ambient.Landscapes
+import dev.swifthome.launcher.ambient.Net
+import dev.swifthome.launcher.ambient.Pick
+import dev.swifthome.launcher.ambient.Picks
+import dev.swifthome.launcher.ambient.YouTubeFeed
+import dev.swifthome.launcher.ambient.YouTubeVideo
+import java.io.File
 import java.util.concurrent.Executors
 
 /**
@@ -33,12 +57,55 @@ class MainActivity : Activity() {
     private lateinit var store: TemplateStore
     private var applied: Template? = null
 
+    // HERO templates: featured app + ambient backdrop, updated shortly after focus settles.
+    private val ui = Handler(Looper.getMainLooper())
+    private var heroEntry: AppEntry? = null
+    private var pendingHero: AppEntry? = null
+    private val ambientCache = HashMap<String, BitmapDrawable>()
+    private val showPendingHero = Runnable { pendingHero?.let(::showHero) }
+
+    // HERO templates: "trending this week" shelf (TMDB).
+    private lateinit var pickAdapter: PickAdapter
+    private lateinit var pickRow: RecyclerView
+    private var heroPick: Pick? = null
+    private var pendingPick: Pick? = null
+    private val showPendingPick = Runnable { pendingPick?.let(::showPickHero) }
+    private var picksMode = false
+    private var hasPicks = false
+
+    // HERO templates: one landscape photo per visit as the backdrop of non-streaming apps.
+    private var landscape: BitmapDrawable? = null
+    private var landscapeLoading = false
+
+    // HERO templates: newest videos from your YouTube subscriptions on the YouTube tile.
+    private var ytVideos: List<YouTubeVideo> = emptyList()
+    private var ytShown: YouTubeVideo? = null
+    private var ytIndex = 0
+    private val nextYouTube = Runnable { heroEntry?.let { showYouTube(it, ytIndex) } }
+
+    // HERO templates: left navigation panel and the "all apps" grid section.
+    private lateinit var sidePanel: SidePanel
+    private lateinit var content: ViewGroup
+    private var apps: List<AppEntry> = emptyList()
+    private var focusBeforePanel: View? = null
+
+    // HERO templates: landscape intro shown when the TV turns on; any key reveals the apps.
+    private var introView: View? = null
+    private var intro: AmbientController? = null
+    private var introRequested = false
+    private var screenOnAt = 0L
+    private val screenOnReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            screenOnAt = SystemClock.elapsedRealtime()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         store = TemplateStore(this)
 
-        adapter = AppAdapter(::launch)
+        adapter = AppAdapter(::launch, ::onAppFocused)
         appRow = findViewById<RecyclerView>(R.id.app_row).apply {
             setHasFixedSize(true)
             adapter = this@MainActivity.adapter
@@ -49,17 +116,88 @@ class MainActivity : Activity() {
             setOnLongClickListener { openTemplatePicker(); true }
         }
 
+        pickAdapter = PickAdapter(io, ::openPick, ::onPickFocused)
+        pickRow = findViewById<RecyclerView>(R.id.picks_row).apply {
+            setHasFixedSize(true)
+            layoutManager = LinearLayoutManager(this@MainActivity, RecyclerView.HORIZONTAL, false)
+            adapter = pickAdapter
+        }
+
+        content = findViewById(R.id.content)
+        sidePanel = SidePanel(findViewById(R.id.side_panel), panelActions)
+
         ignoreBack()
-        if (store.selected == null) openTemplatePicker()
+        ContextCompat.registerReceiver(
+            this,
+            screenOnReceiver,
+            IntentFilter(Intent.ACTION_SCREEN_ON),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        if (store.selected == null) {
+            openTemplatePicker()
+        } else {
+            // First start (usually at boot): greet with the landscapes.
+            introRequested = savedInstanceState == null
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_AMBIENT, false)) introRequested = true
     }
 
     override fun onResume() {
         super.onResume()
         applyTemplate(store.current)
         refreshApps()
+        // Also greet when coming back right after the TV woke from standby.
+        val justWoke = SystemClock.elapsedRealtime() - screenOnAt < SCREEN_ON_WINDOW_MS
+        if (introRequested || justWoke) {
+            introRequested = false
+            screenOnAt = 0L
+            showIntro()
+        }
     }
 
+    override fun onStop() {
+        // Leaving for an app: drop the intro and its photos right away.
+        hideIntro(animate = false)
+        landscape = null // ~4 MB; a fresh landscape is picked on the next visit
+        heroEntry = null
+        super.onStop()
+    }
+
+    private fun showIntro() {
+        if (applied?.layout != AppLayout.HERO) return
+        val view = introView ?: layoutInflater.inflate(R.layout.dream_ambient, findViewById(R.id.root), false).also {
+            it.elevation = Styles.dp(this, 40).toFloat() // above the side panel
+            findViewById<ViewGroup>(R.id.root).addView(it)
+            introView = it
+            intro = AmbientController(it)
+        }
+        if (sidePanel.isOpen) closePanel(restoreFocus = false)
+        view.animate().cancel()
+        view.alpha = 1f
+        view.visibility = View.VISIBLE
+        intro?.start()
+    }
+
+    private fun hideIntro(animate: Boolean = true) {
+        val view = introView?.takeIf { it.visibility == View.VISIBLE } ?: return
+        val done: () -> Unit = {
+            view.visibility = View.GONE
+            intro?.stop()
+        }
+        if (animate) view.animate().alpha(0f).setDuration(INTRO_FADE_MS).withEndAction(done).start() else done()
+    }
+
+    private val introShowing: Boolean
+        get() = introView?.visibility == View.VISIBLE && introView?.alpha == 1f
+
     override fun onDestroy() {
+        unregisterReceiver(screenOnReceiver)
+        hideIntro(animate = false)
+        ui.removeCallbacksAndMessages(null)
         io.shutdownNow()
         super.onDestroy()
     }
@@ -73,8 +211,11 @@ class MainActivity : Activity() {
                 openTemplatePicker()
                 return true
             }
-            // A launcher is the bottom of the stack: Back does nothing (API < 33).
-            KeyEvent.KEYCODE_BACK -> return true
+            // A launcher is the bottom of the stack: Back only drives the panel (API < 33).
+            KeyEvent.KEYCODE_BACK -> {
+                onBack()
+                return true
+            }
         }
         return super.onKeyDown(keyCode, event)
     }
@@ -83,13 +224,147 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-            ) { /* Home screen: nothing to go back to. */ }
+            ) { onBack() }
         }
+    }
+
+    /** HERO: Back opens the panel, folds its app list, or closes it. Elsewhere it does nothing. */
+    private fun onBack() {
+        if (applied?.layout != AppLayout.HERO) return
+        when {
+            !sidePanel.isOpen -> openPanel()
+            !sidePanel.handleBack() -> closePanel()
+        }
+    }
+
+    // LEFT at the start of the shelf/grid (or on the search pill) opens the panel; RIGHT closes it.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Intro on screen: the first key press only reveals the apps.
+        if (introShowing) {
+            if (event.action == KeyEvent.ACTION_UP) hideIntro()
+            return true
+        }
+        if (applied?.layout == AppLayout.HERO && event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (!sidePanel.isOpen && atLeftEdge()) {
+                    openPanel()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (sidePanel.isOpen) {
+                    closePanel()
+                    return true
+                }
+                // Titles are hidden while browsing apps: DOWN from the apps reveals them.
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (!picksMode && hasPicks && currentFocus?.parent === appRow) {
+                    setPicksMode(true)
+                    pickRow.post {
+                        val lm = pickRow.layoutManager as? LinearLayoutManager
+                        val pos = lm?.findFirstCompletelyVisibleItemPosition()?.takeIf { it >= 0 } ?: 0
+                        pickRow.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
+                    }
+                    return true
+                }
+                // The app shelf is hidden while browsing titles: UP brings it back.
+                KeyEvent.KEYCODE_DPAD_UP -> if (picksMode && currentFocus?.parent === pickRow) {
+                    setPicksMode(false)
+                    appRow.post {
+                        val lm = appRow.layoutManager as? LinearLayoutManager
+                        val pos = lm?.findFirstCompletelyVisibleItemPosition()?.takeIf { it >= 0 } ?: 0
+                        appRow.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
+                    }
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun atLeftEdge(): Boolean {
+        val focused = currentFocus ?: return true
+        if (focused.id == R.id.search_bar) return true
+        if (focused.parent === pickRow) return pickRow.getChildAdapterPosition(focused) == 0
+        if (focused.parent !== appRow) return false
+        val pos = appRow.getChildAdapterPosition(focused)
+        val lm = appRow.layoutManager
+        return if (lm is GridLayoutManager) pos % lm.spanCount == 0 else pos == 0
+    }
+
+    private fun openPanel() {
+        focusBeforePanel = currentFocus
+        content.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        content.animate().alpha(0.35f).setDuration(PANEL_DIM_MS).start()
+        sidePanel.open()
+    }
+
+    private fun closePanel(restoreFocus: Boolean = true) {
+        sidePanel.close()
+        content.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        content.animate().alpha(1f).setDuration(PANEL_DIM_MS).start()
+        if (restoreFocus) {
+            val back = focusBeforePanel?.takeIf { it.isAttachedToWindow && it.isShown }
+            if (back?.requestFocus() != true) appRow.getChildAt(0)?.requestFocus()
+        }
+    }
+
+    private val panelActions = object : SidePanel.Actions {
+        override fun onSearch() {
+            closePanel()
+            openSearch()
+        }
+
+        override fun onHome() {
+            closePanel()
+        }
+
+        override fun onStyle() {
+            closePanel()
+            openTemplatePicker()
+        }
+
+        override fun onCleanup() {
+            closePanel()
+            startActivity(Intent(this@MainActivity, CleanupActivity::class.java))
+        }
+
+        override fun onYouTube() {
+            closePanel()
+            startActivity(Intent(this@MainActivity, YouTubeLoginActivity::class.java))
+        }
+
+        override fun onTvSettings() {
+            closePanel()
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this@MainActivity, R.string.error_launch, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        override fun onLaunch(entry: AppEntry) {
+            closePanel()
+            launch(entry)
+        }
+    }
+
+    /** Focuses the first card once the (possibly new) layout manager has laid it out. */
+    private fun focusFirstApp() {
+        appRow.scrollToPosition(0)
+        appRow.viewTreeObserver.addOnGlobalLayoutListener(
+            object : ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    appRow.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    appRow.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                }
+            },
+        )
+        appRow.requestLayout()
     }
 
     private fun applyTemplate(t: Template) {
         if (t == applied) return
         applied = t
+        if (t.layout != AppLayout.HERO && sidePanel.isOpen) closePanel(restoreFocus = false)
+        sidePanel.bind(t, apps)
 
         findViewById<View>(R.id.root).background = Styles.background(t)
         findViewById<View>(R.id.search_bar).background = Styles.focusable(this, t, cornerDp = 28, strokeDp = 2)
@@ -102,11 +377,311 @@ class MainActivity : Activity() {
             textSize = t.clockSp
         }
 
-        appRow.layoutManager = when (t.layout) {
-            AppLayout.ROW -> LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
-            AppLayout.GRID -> GridLayoutManager(this, gridColumns(t))
-        }
+        val grid = t.layout == AppLayout.GRID
+        appRow.layoutManager =
+            if (grid) GridLayoutManager(this, gridColumns(t))
+            else LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
+        // A vertical grid scrolls: keep its cards from painting over the title above it.
+        // A single row stays unclipped so the focused card can grow past the edges.
+        appRow.clipChildren = grid
+        appRow.clipToPadding = grid
+        applyHeroLayout(t)
         adapter.setTemplate(t)
+    }
+
+    /** Switches the screen between the cinematic HERO arrangement and the plain one. */
+    private fun applyHeroLayout(t: Template) {
+        val cinematic = t.layout == AppLayout.HERO
+        // "All apps" keeps the cinematic look but swaps the featured block for a full grid.
+        val hero = cinematic
+        val visibleIfCinematic = if (cinematic) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.backdrop).visibility = visibleIfCinematic
+        findViewById<View>(R.id.scrim).apply {
+            visibility = visibleIfCinematic
+            background = if (cinematic) Styles.heroScrim(t) else null
+        }
+        findViewById<View>(R.id.hero).visibility = if (hero) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.hero_title).setTextColor(t.text)
+        findViewById<TextView>(R.id.hero_subtitle).setTextColor(t.textDim)
+        findViewById<View>(R.id.hint_templates).visibility = if (cinematic) View.GONE else View.VISIBLE
+
+        // Compact glass search pill on the left, clock pushed to the right.
+        findViewById<View>(R.id.search_bar).layoutParams =
+            (findViewById<View>(R.id.search_bar).layoutParams as LinearLayout.LayoutParams).apply {
+                width = if (cinematic) Styles.dp(this@MainActivity, 340) else 0
+                weight = if (cinematic) 0f else 1f
+                height = Styles.dp(this@MainActivity, if (cinematic) 48 else 56)
+            }
+        findViewById<View>(R.id.header_spacer).layoutParams =
+            (findViewById<View>(R.id.header_spacer).layoutParams as LinearLayout.LayoutParams).apply {
+                weight = if (cinematic) 1f else 0f
+            }
+
+        // The shelf hugs the bottom; the featured block takes the free space.
+        appRow.layoutParams = (appRow.layoutParams as LinearLayout.LayoutParams).apply {
+            height = if (hero) LinearLayout.LayoutParams.WRAP_CONTENT else 0
+            weight = if (hero) 0f else 1f
+        }
+        findViewById<TextView>(R.id.row_title).apply {
+            setText(
+                when {
+                    hero -> R.string.row_your_apps
+                    else -> R.string.row_apps
+                },
+            )
+            setTextColor(if (hero) t.textDim else t.text)
+            textSize = if (hero) 16f else 20f
+            (layoutParams as LinearLayout.LayoutParams).topMargin = Styles.dp(this@MainActivity, if (hero) 0 else 36)
+        }
+        appRow.setPadding(
+            appRow.paddingLeft,
+            Styles.dp(this, 12),
+            appRow.paddingRight,
+            Styles.dp(this, if (hero) 4 else 12),
+        )
+        // The featured block uses the full-screen backdrop instead of a side image.
+        findViewById<View>(R.id.hero_art).visibility = View.GONE
+        if (!hero) {
+            findViewById<View>(R.id.picks_title).visibility = View.GONE
+            pickRow.visibility = View.GONE
+        }
+        heroEntry = null
+        heroPick = null
+        if (cinematic) adapter.firstItem?.let(::showHero)
+    }
+
+    private fun onAppFocused(entry: AppEntry) {
+        if (applied?.layout != AppLayout.HERO) return
+        pendingHero = entry
+        setPicksMode(false)
+        ui.removeCallbacks(showPendingHero)
+        ui.removeCallbacks(showPendingPick)
+        // Wait until fast scrolling settles so we don't redraw the backdrop per step.
+        ui.postDelayed(showPendingHero, HERO_DELAY_MS)
+    }
+
+    private fun showHero(entry: AppEntry) {
+        if (entry == heroEntry) return
+        heroEntry = entry
+        val t = applied ?: return
+
+        heroPick = null
+        findViewById<TextView>(R.id.hero_title).text = entry.label
+        findViewById<TextView>(R.id.hero_subtitle).setText(R.string.hero_open)
+        animateHeroText()
+
+        val pkg = entry.component.packageName
+        ui.removeCallbacks(nextYouTube)
+        ytShown = null
+        if (pkg == YouTubeFeed.PACKAGE && YouTubeFeed(this).isConnected) {
+            // YouTube: newest uploads from your subscriptions, rotating.
+            loadYouTube(entry)
+        } else if (Picks.isStreaming(pkg)) {
+            // Netflix, Prime...: what is most popular on that service right now.
+            io.execute {
+                val top = Picks.topFor(applicationContext, pkg)
+                val bmp = top?.let(::heroImage)
+                ui.post {
+                    if (isDestroyed || heroEntry != entry) return@post
+                    if (top != null && bmp != null) {
+                        findViewById<TextView>(R.id.hero_subtitle).text = getString(R.string.hero_popular_now, top.title)
+                        swapBackdrop(BitmapDrawable(resources, bmp), ImageView.ScaleType.CENTER_CROP)
+                    } else {
+                        swapBackdrop(appColors(entry), ImageView.ScaleType.FIT_XY) // offline / no key
+                    }
+                }
+            }
+        } else {
+            // Every other app: the screensaver's landscape, so the home stays calm and photographic.
+            val photo = landscape
+            if (photo != null) swapBackdrop(photo, ImageView.ScaleType.CENTER_CROP) else loadLandscape(entry)
+        }
+    }
+
+    private fun loadYouTube(entry: AppEntry) {
+        io.execute {
+            val videos = try {
+                YouTubeFeed(applicationContext).latest()
+            } catch (_: Exception) {
+                emptyList()
+            }
+            ui.post {
+                if (isDestroyed || heroEntry != entry) return@post
+                ytVideos = videos
+                if (videos.isEmpty()) {
+                    val photo = landscape
+                    if (photo != null) swapBackdrop(photo, ImageView.ScaleType.CENTER_CROP) else loadLandscape(entry)
+                } else {
+                    showYouTube(entry, 0)
+                }
+            }
+        }
+    }
+
+    /** Shows video [index] behind the YouTube tile, then moves on to the next one. */
+    private fun showYouTube(entry: AppEntry, index: Int) {
+        val video = ytVideos.getOrNull(index % ytVideos.size.coerceAtLeast(1)) ?: return
+        val cacheDir = cacheDir
+        val m = resources.displayMetrics
+        io.execute {
+            val bmp = listOf(video.thumbHd, video.thumbSd).firstNotNullOfOrNull { url ->
+                try {
+                    val file = File(cacheDir, "yt_" + Integer.toHexString(url.hashCode()) + ".jpg")
+                    Net.decode(Net.cached(url, file), m.widthPixels, m.heightPixels)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            ui.post {
+                if (isDestroyed || heroEntry != entry || bmp == null) return@post
+                ytShown = video
+                findViewById<TextView>(R.id.hero_subtitle).text = getString(R.string.yt_new_from, video.channel, video.title)
+                swapBackdrop(BitmapDrawable(resources, bmp), ImageView.ScaleType.CENTER_CROP)
+                ytIndex = index + 1
+                ui.removeCallbacks(nextYouTube)
+                ui.postDelayed(nextYouTube, YT_ROTATE_MS)
+            }
+        }
+    }
+
+    /** The app's own icon colors, blurred (a tiny bitmap stretched). Fallback backdrop. */
+    private fun appColors(entry: AppEntry): Drawable? {
+        val key = entry.component.flattenToShortString()
+        return ambientCache[key] ?: Styles.ambient(entry.icon)?.let { bmp ->
+            BitmapDrawable(resources, bmp).apply { isFilterBitmap = true }.also { ambientCache[key] = it }
+        }
+    }
+
+    /** Downloads (or reuses) one landscape for this visit; shows it if [entry] is still focused. */
+    private fun loadLandscape(entry: AppEntry) {
+        swapBackdrop(appColors(entry), ImageView.ScaleType.FIT_XY)
+        if (landscapeLoading) return
+        landscapeLoading = true
+        val m = resources.displayMetrics
+        io.execute {
+            val bmp = try {
+                Landscapes(applicationContext).next()?.let { (_, file) -> Net.decode(file, m.widthPixels, m.heightPixels) }
+            } catch (_: Exception) {
+                null
+            }
+            ui.post {
+                landscapeLoading = false
+                if (isDestroyed || bmp == null) return@post
+                val photo = BitmapDrawable(resources, bmp)
+                landscape = photo
+                val current = heroEntry
+                if (current != null && !Picks.isStreaming(current.component.packageName)) {
+                    swapBackdrop(photo, ImageView.ScaleType.CENTER_CROP)
+                }
+            }
+        }
+    }
+
+    /** Full-screen artwork for a title (w1280, cached on disk). Blocking. */
+    private fun heroImage(pick: Pick): Bitmap? = try {
+        val m = resources.displayMetrics
+        val url = Picks.imageUrl(pick, "w1280")
+        val file = File(cacheDir, "hero_" + Integer.toHexString(url.hashCode()) + ".jpg")
+        Net.decode(Net.cached(url, file), m.widthPixels, m.heightPixels)
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun onPickFocused(pick: Pick) {
+        if (applied?.layout != AppLayout.HERO) return
+        pendingPick = pick
+        setPicksMode(true)
+        ui.removeCallbacks(showPendingHero)
+        ui.removeCallbacks(showPendingPick)
+        ui.postDelayed(showPendingPick, HERO_DELAY_MS)
+    }
+
+    /**
+     * Browsing trending titles: hide the app shelf so the featured block has room
+     * for the synopsis and where to watch. UP from the titles brings the apps back.
+     */
+    private fun setPicksMode(on: Boolean) {
+        if (on == picksMode) return
+        picksMode = on
+        // One shelf at a time: apps OR titles, so the backdrop keeps most of the screen.
+        val apps = if (on) View.GONE else View.VISIBLE
+        val titles = if (on && hasPicks) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.row_title).visibility = apps
+        appRow.visibility = apps
+        findViewById<View>(R.id.picks_title).visibility = titles
+        pickRow.visibility = titles
+        // Slide the incoming shelf in from the direction we moved.
+        val shift = Styles.dp(this, 48).toFloat() * if (on) 1 else -1
+        listOf(findViewById<View>(R.id.row_title), appRow, findViewById(R.id.picks_title), pickRow)
+            .filter { it.visibility == View.VISIBLE }
+            .forEach {
+                it.translationY = shift
+                it.alpha = 0f
+                it.animate().translationY(0f).alpha(1f).setDuration(SHELF_ANIM_MS).start()
+            }
+        val extra = if (on) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.hero_overview).visibility = extra
+        findViewById<View>(R.id.hero_where).visibility = extra
+        if (!on) {
+            findViewById<TextView>(R.id.hero_overview).text = null
+            findViewById<TextView>(R.id.hero_where).text = null
+        }
+    }
+
+    /** Movies/shows: their artwork sharp and full screen behind the title. */
+    private fun showPickHero(pick: Pick) {
+        if (pick == heroPick) return
+        heroPick = pick
+        heroEntry = null
+        findViewById<TextView>(R.id.hero_title).text = pick.title
+        findViewById<TextView>(R.id.hero_subtitle).text = listOfNotNull(
+            pick.providerName?.let { getString(R.string.picks_on, it) },
+            pick.year.takeIf { it.isNotBlank() },
+        ).joinToString("  ·  ")
+        findViewById<TextView>(R.id.hero_overview).apply {
+            text = pick.overview
+            setTextColor(applied?.text ?: 0xFFFFFFFF.toInt())
+        }
+        // "Press OK to watch on Netflix" pill, only when that app is installed.
+        findViewById<TextView>(R.id.hero_where).apply {
+            val name = pick.providerName
+            visibility = if (picksMode && name != null && pick.providerPackage != null) View.VISIBLE else View.GONE
+            text = name?.let { getString(R.string.picks_open_in, it) }
+            setTextColor(0xFF111114.toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = Styles.dp(this@MainActivity, 20).toFloat()
+                setColor(0xF2F4F4F6.toInt())
+            }
+        }
+        animateHeroText()
+
+        io.execute {
+            val bmp = heroImage(pick)
+            ui.post {
+                if (isDestroyed || heroPick != pick || bmp == null) return@post
+                swapBackdrop(BitmapDrawable(resources, bmp), ImageView.ScaleType.CENTER_CROP)
+            }
+        }
+    }
+
+    private fun swapBackdrop(image: Drawable?, scale: ImageView.ScaleType) {
+        val backdrop = findViewById<ImageView>(R.id.backdrop)
+        backdrop.animate().cancel()
+        backdrop.animate().alpha(0f).setDuration(FADE_MS).withEndAction {
+            backdrop.scaleType = scale
+            backdrop.setImageDrawable(image)
+            backdrop.animate().alpha(BACKDROP_ALPHA).setDuration(FADE_MS * 2).start()
+        }.start()
+    }
+
+    private fun animateHeroText() {
+        listOf(R.id.hero_title, R.id.hero_subtitle, R.id.hero_overview, R.id.hero_where).forEach { id ->
+            findViewById<View>(id).apply {
+                alpha = 0f
+                translationX = Styles.dp(this@MainActivity, 12).toFloat()
+                animate().alpha(1f).translationX(0f).setDuration(FADE_MS * 2).start()
+            }
+        }
     }
 
     /** Columns that fit the screen width for the template's tile size. */
@@ -120,8 +695,49 @@ class MainActivity : Activity() {
     private fun refreshApps() {
         io.execute {
             val apps = AppRepository(applicationContext).loadApps()
-            runOnUiThread { if (!isDestroyed) adapter.submit(apps) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                this.apps = apps
+                adapter.submit(apps)
+                applied?.let { sidePanel.bind(it, apps) }
+                if (applied?.layout == AppLayout.HERO) {
+                    loadPicks()
+                    // Start on the first card so the featured block is never empty.
+                    if (heroEntry == null) apps.firstOrNull()?.let(::showHero)
+                    if (!appRow.hasFocus() && !sidePanel.isOpen) {
+                        focusFirstApp()
+                    }
+                }
+            }
         }
+    }
+
+    /** HERO: fills the "trending this week" shelf (hidden when there is no TMDB key/data). */
+    private fun loadPicks() {
+        io.execute {
+            val list = try {
+                Picks.cached(applicationContext)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            runOnUiThread {
+                val t = applied
+                if (isDestroyed || t?.layout != AppLayout.HERO) return@runOnUiThread
+                pickAdapter.submit(list, t)
+                hasPicks = list.isNotEmpty()
+                // Titles stay hidden while browsing apps; DOWN from the apps reveals them.
+                val vis = if (hasPicks && picksMode) View.VISIBLE else View.GONE
+                findViewById<TextView>(R.id.picks_title).apply {
+                    visibility = vis
+                    setTextColor(t.textDim)
+                }
+                pickRow.visibility = vis
+            }
+        }
+    }
+
+    private fun openPick(pick: Pick) {
+        if (!Picks.open(this, pick)) Toast.makeText(this, R.string.error_launch, Toast.LENGTH_SHORT).show()
     }
 
     private fun openTemplatePicker() {
@@ -129,6 +745,13 @@ class MainActivity : Activity() {
     }
 
     private fun launch(entry: AppEntry) {
+        // YouTube tile showing one of your videos: OK plays that video directly.
+        val video = ytShown
+        if (video != null && heroEntry == entry && entry.component.packageName == YouTubeFeed.PACKAGE &&
+            YouTubeFeed.open(this, video)
+        ) {
+            return
+        }
         val intent = Intent(Intent.ACTION_MAIN)
             .setComponent(entry.component)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
@@ -157,5 +780,19 @@ class MainActivity : Activity() {
             }
         }
         Toast.makeText(this, R.string.error_search, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        /** Boolean extra: open with the landscape intro (set at boot by [HomeService]). */
+        const val EXTRA_AMBIENT = "dev.swifthome.launcher.extra.AMBIENT"
+
+        private const val HERO_DELAY_MS = 180L
+        private const val FADE_MS = 120L
+        private const val BACKDROP_ALPHA = 0.85f
+        private const val PANEL_DIM_MS = 180L
+        private const val INTRO_FADE_MS = 450L
+        private const val SHELF_ANIM_MS = 220L
+        private const val YT_ROTATE_MS = 7_000L
+        private const val SCREEN_ON_WINDOW_MS = 15_000L
     }
 }

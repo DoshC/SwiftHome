@@ -3,7 +3,13 @@ package dev.swifthome.launcher
 import androidx.annotation.StringRes
 
 /** How the app tiles are arranged on the home screen. */
-enum class AppLayout { ROW, GRID }
+enum class AppLayout {
+    ROW,
+    GRID,
+
+    /** Cinematic: ambient backdrop + featured app on top, one shelf of large cards. */
+    HERO,
+}
 
 /** When the app name is shown under a tile. */
 enum class LabelMode { ALWAYS, ON_FOCUS, NEVER }
@@ -32,6 +38,8 @@ enum class Template(
     val focusScale: Float,
     val clockSp: Float,
     val glow: Boolean,
+    /** Accent outline on focus; when false the card lifts with a shadow instead. */
+    val focusBorder: Boolean = true,
 ) {
     MINIMAL(
         id = "minimal",
@@ -97,21 +105,22 @@ enum class Template(
         id = "premium",
         title = R.string.template_premium,
         description = R.string.template_premium_desc,
-        background = 0xFF0E0B08.toInt(),
-        backgroundEnd = 0xFF2A2116.toInt(),
-        surface = 0xFF1E1912.toInt(),
-        surfaceFocus = 0xFF3A2F20.toInt(),
-        accent = 0xFFD4AF6A.toInt(),
-        text = 0xFFF7F1E6.toInt(),
-        textDim = 0xFFA89A82.toInt(),
-        layout = AppLayout.ROW,
-        labels = LabelMode.ON_FOCUS,
-        tileWidthDp = 256,
-        tileHeightDp = 144,
-        cornerDp = 18,
-        focusScale = 1.08f,
-        clockSp = 40f,
-        glow = true,
+        background = 0xFF09090B.toInt(),
+        backgroundEnd = 0xFF15151A.toInt(),
+        surface = 0x1FFFFFFF,
+        surfaceFocus = 0x33FFFFFF,
+        accent = 0xFFFFFFFF.toInt(),
+        text = 0xFFF4F4F6.toInt(),
+        textDim = 0xFFA3A3AD.toInt(),
+        layout = AppLayout.HERO,
+        labels = LabelMode.ALWAYS,
+        tileWidthDp = 168,
+        tileHeightDp = 94,
+        cornerDp = 14,
+        focusScale = 1.1f,
+        clockSp = 22f,
+        glow = false,
+        focusBorder = false,
     ),
     GAMER(
         id = "gamer",
