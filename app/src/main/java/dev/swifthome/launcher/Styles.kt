@@ -46,6 +46,34 @@ object Styles {
         }
     }
 
+    /** Gamer tiles: neon tube with a spark running around it while focused. */
+    fun neon(context: Context, t: Template): Drawable = NeonDrawable(
+        fill = t.surface,
+        fillFocused = t.surfaceFocus,
+        neon = t.accent,
+        spark = 0xFFFF2BD6.toInt(), // magenta tail
+        radius = dp(context, t.cornerDp).toFloat(),
+        stroke = dp(context, 2).toFloat(),
+    )
+
+    /** Soft glass highlight for focusable widgets (the free desktop's clock). */
+    fun glassFocus(context: Context): Drawable {
+        fun pill(c: Int) = GradientDrawable().apply {
+            cornerRadius = dp(context, 18).toFloat()
+            setColor(c)
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), pill(0x2EFFFFFF))
+            addState(intArrayOf(), pill(0x00000000))
+        }
+    }
+
+    /** "Your way" picture wallpapers: an even dark veil, a bit stronger at the bottom. */
+    fun wallpaperVeil(): Drawable = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(0x99000000.toInt(), 0x80000000.toInt(), 0xB3000000.toInt()),
+    )
+
     /** Darkens the backdrop towards the bottom and the left so text stays readable. */
     fun heroScrim(t: Template): Drawable {
         val rgb = t.background and 0x00FFFFFF

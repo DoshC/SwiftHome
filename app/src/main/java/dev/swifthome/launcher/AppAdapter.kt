@@ -11,10 +11,29 @@ import androidx.recyclerview.widget.RecyclerView
 class AppAdapter(
     private val onClick: (AppEntry) -> Unit,
     private val onFocused: (AppEntry) -> Unit = {},
+    /** Long-press OK on a tile (the "Your way" home: move, hide...). */
+    private val onLongClick: ((AppEntry) -> Unit)? = null,
 ) : RecyclerView.Adapter<AppAdapter.Holder>() {
 
     private var items: List<AppEntry> = emptyList()
     private var template: Template = Template.DEFAULT
+
+    // "Your way" home: the user picks the tile size and when names show.
+    private var widthOverride: Int? = null
+    private var labelOverride: LabelMode? = null
+    private var styleVersion = 0
+
+    /** Package of the tile being moved: drawn selected (highlighted) until the move ends. */
+    var moving: String? = null
+        set(value) {
+            field = value
+            @Suppress("NotifyDataSetChanged")
+            notifyDataSetChanged()
+        }
+
+    private val tileW get() = widthOverride ?: template.tileWidthDp
+    private val tileH get() = widthOverride?.let { it * 9 / 16 } ?: template.tileHeightDp
+    private val labels get() = labelOverride ?: template.labels
 
     val firstItem: AppEntry? get() = items.firstOrNull()
 
@@ -27,9 +46,22 @@ class AppAdapter(
     fun setTemplate(newTemplate: Template) {
         if (newTemplate == template) return
         template = newTemplate
+        styleVersion++
         @Suppress("NotifyDataSetChanged")
         notifyDataSetChanged()
     }
+
+    /** Overrides the template's tile width (dp, 16:9) and label mode; null = template default. */
+    fun setTileStyle(widthDp: Int?, labelMode: LabelMode?) {
+        if (widthDp == widthOverride && labelMode == labelOverride) return
+        widthOverride = widthDp
+        labelOverride = labelMode
+        styleVersion++
+        @Suppress("NotifyDataSetChanged")
+        notifyDataSetChanged()
+    }
+
+    fun positionOf(pkg: String) = items.indexOfFirst { it.component.packageName == pkg }
 
     override fun getItemCount() = items.size
 
@@ -44,6 +76,7 @@ class AppAdapter(
         private val icon: ImageView = view.findViewById(R.id.app_icon)
         private val label: TextView = view.findViewById(R.id.app_label)
         private var bound: Template? = null
+        private var boundVersion = -1
         private var entry: AppEntry? = null
 
         init {
@@ -58,7 +91,7 @@ class AppAdapter(
                     icon.animate().translationZ(lift).setDuration(FOCUS_ANIM_MS).start()
                     label.setTextColor(if (hasFocus) t.text else t.textDim)
                 }
-                if (t.labels == LabelMode.ON_FOCUS) {
+                if (labels == LabelMode.ON_FOCUS) {
                     label.visibility = if (hasFocus) View.VISIBLE else View.INVISIBLE
                 }
                 if (hasFocus) entry?.let(onFocused)
@@ -67,32 +100,36 @@ class AppAdapter(
 
         fun bind(entry: AppEntry, t: Template) {
             this.entry = entry
-            if (bound != t) applyTemplate(t)
+            if (bound != t || boundVersion != styleVersion) applyTemplate(t)
             // Cinematic cards: banners fill the card edge to edge, plain icons float centered.
             val fill = t.layout == AppLayout.HERO && entry.isBanner
-            val pad = Styles.dp(itemView.context, if (t.layout != AppLayout.HERO) 6 else if (fill) 0 else 24)
+            // Gamer: a bit more room so the banner sits inside the neon tube.
+            val pad = Styles.dp(itemView.context, if (t.glow) 9 else if (t.layout != AppLayout.HERO) 6 else if (fill) 0 else 24)
             icon.setPadding(pad, pad, pad, pad)
             icon.scaleType = if (fill) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
             icon.setImageDrawable(entry.icon)
             icon.contentDescription = entry.label
             label.text = entry.label
             itemView.setOnClickListener { onClick(entry) }
+            onLongClick?.let { cb -> itemView.setOnLongClickListener { cb(entry); true } }
+            itemView.isSelected = entry.component.packageName == moving
         }
 
         private fun applyTemplate(t: Template) {
             bound = t
+            boundVersion = styleVersion
             val ctx = itemView.context
             icon.layoutParams = icon.layoutParams.apply {
-                width = Styles.dp(ctx, t.tileWidthDp)
-                height = Styles.dp(ctx, t.tileHeightDp)
+                width = Styles.dp(ctx, tileW)
+                height = Styles.dp(ctx, tileH)
             }
-            label.layoutParams = label.layoutParams.apply { width = Styles.dp(ctx, t.tileWidthDp) }
-            icon.background = Styles.focusable(ctx, t, strokeDp = if (t.glow) 4 else 3)
+            label.layoutParams = label.layoutParams.apply { width = Styles.dp(ctx, tileW) }
+            icon.background = if (t.glow) Styles.neon(ctx, t) else Styles.focusable(ctx, t, strokeDp = 3)
             icon.translationZ = 0f
             val hero = t.layout == AppLayout.HERO
             label.gravity = if (hero) Gravity.START else Gravity.CENTER
             label.setTextColor(if (hero && !itemView.hasFocus()) t.textDim else t.text)
-            label.visibility = when (t.labels) {
+            label.visibility = when (labels) {
                 LabelMode.ALWAYS -> View.VISIBLE
                 LabelMode.ON_FOCUS -> if (itemView.hasFocus()) View.VISIBLE else View.INVISIBLE
                 LabelMode.NEVER -> View.GONE

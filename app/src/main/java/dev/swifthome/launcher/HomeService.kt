@@ -110,7 +110,12 @@ class HomeService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        if (event.packageName?.toString() in STOCK_LAUNCHERS) openHome(fromBoot = false)
+        if (event.packageName?.toString() !in STOCK_LAUNCHERS) return
+        // Google TV hosts the account/profile pickers (used by our YouTube
+        // sign-in) inside launcherx: those are not its home screen, leave them.
+        val cls = event.className?.toString().orEmpty().lowercase()
+        if (NOT_HOME.any { it in cls }) return
+        openHome(fromBoot = false)
     }
 
     override fun onInterrupt() = Unit
@@ -130,7 +135,7 @@ class HomeService : AccessibilityService() {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val DEBOUNCE_MS = 800L
         const val HOLD_MS = 2_000L
         val STOCK_LAUNCHERS = setOf(
@@ -138,5 +143,6 @@ class HomeService : AccessibilityService() {
             "com.google.android.tvlauncher", // Android TV
             "com.google.android.leanbacklauncher", // older Android TV
         )
+        val NOT_HOME = listOf(".profile.", "account", "auth", "consent", "signin")
     }
 }

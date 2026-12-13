@@ -9,6 +9,9 @@ enum class AppLayout {
 
     /** Cinematic: ambient backdrop + featured app on top, one shelf of large cards. */
     HERO,
+
+    /** "Your way": the user's own rows and blocks (see custom.CustomHome). */
+    CUSTOM,
 }
 
 /** When the app name is shown under a tile. */
@@ -51,8 +54,8 @@ enum class Template(
         surfaceFocus = 0xFF1C1C1E.toInt(),
         accent = 0xFFFFFFFF.toInt(),
         text = 0xFFFFFFFF.toInt(),
-        textDim = 0xFF6E6E73.toInt(),
-        layout = AppLayout.ROW,
+        textDim = 0xFF8E8E93.toInt(),
+        layout = AppLayout.CUSTOM,
         labels = LabelMode.NEVER,
         tileWidthDp = 128,
         tileHeightDp = 72,

@@ -39,6 +39,9 @@ class PickAdapter(
         notifyDataSetChanged()
     }
 
+    /** Forgets decoded artwork (cards reload it from the disk cache when shown again). */
+    fun trimImages() = images.clear()
+
     override fun getItemCount() = items.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
