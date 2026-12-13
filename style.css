@@ -191,6 +191,13 @@ hr.sep { border: 0; border-top: 1px solid var(--card-line); margin: 56px 0; }
 /* Headline words rise in one by one */
 .reveal-words .w { display: inline-block; opacity: 0; transform: translateY(0.6em) rotate(2deg); filter: blur(8px);
   animation: wordIn 0.9s cubic-bezier(.2,.7,.2,1) forwards; }
+/* Each animated word is its own layer, so the parent's text-clipped gradient
+   never reaches it (the headline turned invisible): paint the gradient per word. */
+.grad .w {
+  background: linear-gradient(120deg, #fff 10%, #b9c8ff 45%, #a58bff 85%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  padding-bottom: 0.08em; /* keep descenders inside the painted box */
+}
 @keyframes wordIn { to { opacity: 1; transform: none; filter: none; } }
 .fade-up { opacity: 0; transform: translateY(18px); animation: fadeUp 0.9s cubic-bezier(.2,.7,.2,1) forwards; }
 @keyframes fadeUp { to { opacity: 1; transform: none; } }
