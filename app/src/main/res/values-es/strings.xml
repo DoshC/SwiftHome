@@ -2,6 +2,22 @@
 <resources>
     <string name="search_hint">Busca apps, películas y series</string>
     <string name="row_apps">Aplicaciones</string>
+    <string name="hint_templates">Pulsa MENÚ o mantén la barra de búsqueda para cambiar de plantilla</string>
     <string name="error_launch">No se pudo abrir esta app</string>
     <string name="error_search">La búsqueda no está disponible en este dispositivo</string>
+
+    <string name="picker_title">Elige tu estilo</string>
+    <string name="picker_subtitle">Puedes cambiarlo cuando quieras con la tecla MENÚ.</string>
+    <string name="picker_current">Actual</string>
+
+    <string name="template_minimal">Minimalista</string>
+    <string name="template_minimal_desc">Negro puro, iconos pequeños y un reloj grande. La opción más ligera.</string>
+    <string name="template_classic">Clásico</string>
+    <string name="template_classic_desc">Filas de banners de apps de toda la vida, como Android TV.</string>
+    <string name="template_modern">Moderno</string>
+    <string name="template_modern_desc">Cuadrícula de tiles redondeados con nombre sobre un degradado suave.</string>
+    <string name="template_premium">Premium</string>
+    <string name="template_premium_desc">Tiles grandes, tonos cálidos de cine y detalles dorados.</string>
+    <string name="template_gamer">Gamer</string>
+    <string name="template_gamer_desc">Cuadrícula oscura con brillo neón cian.</string>
 </resources>

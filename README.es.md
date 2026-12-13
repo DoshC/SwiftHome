@@ -28,6 +28,7 @@ SwiftHome sustituye la pantalla de inicio de tu tele por una que abre al instant
 | ⚡ | Kotlin nativo, sin frameworks pesados: consumo mínimo de memoria | ✅ |
 | 🔎 | Barra de búsqueda encima de tus apps | ✅ |
 | 📺 | Banners e iconos de TV para cada app instalada | ✅ |
+| 🎨 | 5 plantillas: Minimalista, Clásico, Moderno, Premium, Gamer (tecla MENÚ para cambiar) | ✅ |
 | 🧲 | Coloca las apps donde quieras con el mando | 🚧 |
 | 🗂️ | Filas personalizadas (*Streaming*, *Deportes*, *Juegos*…) | 🚧 |
 | 🎬 | Filas de pósters con recomendaciones y *Seguir viendo* de tus apps | 🗓️ |
@@ -59,7 +60,7 @@ SwiftHome sustituye la pantalla de inicio de tu tele por una que abre al instant
 
 ## 🛠️ Compilar desde el código
 
-Necesitas **JDK 17** y el **Android SDK** (plataforma 34).
+Necesitas **JDK 17** y el **Android SDK** (plataforma 36).
 
 ```bash
 git clone https://github.com/DoshC/SwiftHome.git

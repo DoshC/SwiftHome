@@ -3,6 +3,22 @@
     <string name="app_name" translatable="false">SwiftHome</string>
     <string name="search_hint">Search apps, movies and shows</string>
     <string name="row_apps">Apps</string>
+    <string name="hint_templates">Press MENU or hold the search bar to change the template</string>
     <string name="error_launch">Could not open this app</string>
     <string name="error_search">Search is not available on this device</string>
+
+    <string name="picker_title">Choose your style</string>
+    <string name="picker_subtitle">You can change it any time with the MENU key.</string>
+    <string name="picker_current">Current</string>
+
+    <string name="template_minimal">Minimal</string>
+    <string name="template_minimal_desc">Pure black, small icons, a big clock. The lightest option.</string>
+    <string name="template_classic">Classic</string>
+    <string name="template_classic_desc">Familiar rows of app banners, like stock Android TV.</string>
+    <string name="template_modern">Modern</string>
+    <string name="template_modern_desc">Grid of rounded tiles with names over a soft gradient.</string>
+    <string name="template_premium">Premium</string>
+    <string name="template_premium_desc">Large tiles, warm cinema tones and gold accents.</string>
+    <string name="template_gamer">Gamer</string>
+    <string name="template_gamer_desc">Dark grid with neon cyan highlights and glow.</string>
 </resources>

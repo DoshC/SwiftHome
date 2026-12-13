@@ -18,7 +18,7 @@ cd SwiftHome
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Requirements: JDK 17 and Android SDK platform 34.
+Requirements: JDK 17 and Android SDK platform 36.
 
 ## Workflow
 

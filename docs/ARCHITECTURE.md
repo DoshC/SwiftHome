@@ -9,7 +9,11 @@ app/src/main/java/dev/swifthome/launcher/
 ├── MainActivity.kt    # Home screen: search bar + app rows, handles Home/Back
 ├── AppRepository.kt   # Queries installed launchable apps (TV banners first)
 ├── AppAdapter.kt      # RecyclerView adapter, GPU focus animation
-└── AppEntry.kt        # Immutable model for a launchable app
+├── AppEntry.kt        # Immutable model for a launchable app
+├── Template.kt        # The 5 home screen presets (colors, layout, tile size)
+├── TemplateStore.kt   # Persists the selected template (SharedPreferences)
+├── TemplatePickerActivity.kt  # First-run / MENU template chooser
+└── Styles.kt          # Builds template-colored drawables in code
 ```
 
 ## Principles

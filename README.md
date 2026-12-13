@@ -30,6 +30,7 @@ SwiftHome replaces your TV's home screen with one that opens instantly, stays ou
 | ⚡ | Native Kotlin, no heavy UI frameworks — tiny memory footprint | ✅ |
 | 🔎 | Search bar above your apps (system search / assistant) | ✅ |
 | 📺 | TV banners and icons for every installed app | ✅ |
+| 🎨 | 5 templates: Minimal, Classic, Modern, Premium, Gamer (MENU key to switch) | ✅ |
 | 🧲 | Move apps anywhere: long-press and arrange with the remote | 🚧 |
 | 🗂️ | Custom rows (e.g. *Streaming*, *Sports*, *Games*) | 🚧 |
 | 🎬 | Poster rows from your apps' recommendations & *Continue watching* | 🗓️ |
@@ -66,7 +67,7 @@ Performance is the project's #1 rule, not an afterthought:
 
 ## 🛠️ Building from source
 
-Requirements: **JDK 17** and the **Android SDK** (platform 34).
+Requirements: **JDK 17** and the **Android SDK** (platform 36).
 
 ```bash
 git clone https://github.com/DoshC/SwiftHome.git
