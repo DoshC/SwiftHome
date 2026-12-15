@@ -23,9 +23,14 @@ class NeonDrawable(
     private val fill: Int,
     private val fillFocused: Int,
     private val neon: Int,
-    private val spark: Int,
+    /** Color of the spark that runs around the focused tile; null = no spark (static glow). */
+    private val spark: Int?,
     private val radius: Float,
     private val stroke: Float,
+    /** Outline while not focused (0 = none). */
+    private val idleStroke: Int = withAlpha(neon, 0x66),
+    /** The bright tube itself when focused (the glow around it uses [neon]). */
+    private val core: Int = neon,
 ) : Drawable(), Animatable {
 
     private val rect = RectF()
@@ -59,8 +64,9 @@ class NeonDrawable(
 
         paint.style = Paint.Style.STROKE
         if (!focused) {
+            if (idleStroke ushr 24 == 0) return
             paint.strokeWidth = stroke * 0.6f
-            paint.color = withAlpha(neon, 0x66)
+            paint.color = idleStroke
             canvas.drawRoundRect(rect, radius, radius, paint)
             return
         }
@@ -71,10 +77,11 @@ class NeonDrawable(
             canvas.drawRoundRect(rect, radius, radius, paint)
         }
         paint.strokeWidth = stroke
-        paint.color = neon
+        paint.color = core
         canvas.drawRoundRect(rect, radius, radius, paint)
 
         // The spark: a rotating sweep with a fading tail.
+        val spark = spark ?: return
         val shader = sweep ?: SweepGradient(
             rect.centerX(),
             rect.centerY(),
@@ -105,7 +112,7 @@ class NeonDrawable(
     }
 
     override fun start() {
-        if (!animator.isStarted) animator.start()
+        if (spark != null && !animator.isStarted) animator.start()
     }
 
     override fun stop() {
@@ -138,12 +145,12 @@ class NeonDrawable(
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 
-    private companion object {
-        const val LAP_MS = 2_400L
-        const val GLOW_REACH = 2.5f
+    companion object {
+        private const val LAP_MS = 2_400L
+        private const val GLOW_REACH = 2.5f
 
         /** Glow passes: stroke width multiplier to alpha. */
-        val GLOW = listOf(5f to 0x14, 3.2f to 0x26, 2f to 0x4D)
+        private val GLOW = listOf(5f to 0x14, 3.2f to 0x26, 2f to 0x4D)
 
         fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
     }

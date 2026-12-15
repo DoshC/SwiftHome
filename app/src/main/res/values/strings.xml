@@ -14,9 +14,9 @@
     <string name="template_minimal">Your way</string>
     <string name="template_minimal_desc">You decide: move apps, make named rows and place picks and YouTube wherever you like. The lightest option.</string>
     <string name="template_classic">Classic</string>
-    <string name="template_classic_desc">Familiar rows of app banners, like stock Android TV.</string>
+    <string name="template_classic_desc">Your favourite apps in one row over flowing blue light. Simple and familiar.</string>
     <string name="template_modern">Modern</string>
-    <string name="template_modern_desc">Grid of rounded tiles with names over a soft gradient.</string>
+    <string name="template_modern_desc">Frosted-glass cards with names, in a tidy grid.</string>
     <string name="template_premium">Premium</string>
     <string name="template_premium_desc">Cinema style: featured app over its own colors, side panel and big cards.</string>
     <string name="row_your_apps">Your apps</string>
@@ -30,7 +30,7 @@
     <string name="nav_your_apps">Your apps</string>
     <string name="nav_all_apps_count">All apps (%1$d)</string>
     <string name="template_gamer">Gamer</string>
-    <string name="template_gamer_desc">Dark grid with neon cyan highlights and glow.</string>
+    <string name="template_gamer_desc">Neon cards that glow, with a spark racing around the one you pick.</string>
     <string name="dream_name">SwiftHome Landscapes</string>
     <string name="weather_clear">Clear</string>
     <string name="weather_partly">Partly cloudy</string>
@@ -254,4 +254,6 @@
     <string name="menu_widget_remove">Remove from home</string>
     <string name="customize_visible">Choose which apps show (%1$d removed)</string>
     <string name="customize_visible_title">Untick the apps you don\'t want to see</string>
+    <string name="nav_network">Network</string>
+    <string name="nav_settings">SwiftHome settings</string>
 </resources>

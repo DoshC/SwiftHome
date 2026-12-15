@@ -18,7 +18,9 @@ object Styles {
         (value * context.resources.displayMetrics.density + 0.5f).toInt()
 
     fun background(t: Template): Drawable =
-        if (t.background == t.backgroundEnd) {
+        if (t.scene != Scene.NONE) {
+            SceneDrawable(t)
+        } else if (t.background == t.backgroundEnd) {
             GradientDrawable().apply { setColor(t.background) }
         } else {
             GradientDrawable(
@@ -55,6 +57,65 @@ object Styles {
         radius = dp(context, t.cornerDp).toFloat(),
         stroke = dp(context, 2).toFloat(),
     )
+
+    /** Classic icon tiles: no frame at rest; focused = glass plate with a blue glow and white rim. */
+    fun iconFrame(context: Context, t: Template): Drawable = NeonDrawable(
+        fill = 0x00000000,
+        fillFocused = t.surfaceFocus,
+        neon = t.accent,
+        spark = null,
+        radius = dp(context, t.cornerDp).toFloat(),
+        stroke = dp(context, 2).toFloat(),
+        idleStroke = 0,
+        core = 0xFFE6EEFF.toInt(),
+    )
+
+    /** Modern cards: frosted glass with a hairline; focused = brighter glass, blue glow, white rim. */
+    fun glassCard(context: Context, t: Template): Drawable = NeonDrawable(
+        fill = t.surface,
+        fillFocused = t.surfaceFocus,
+        neon = t.accent,
+        spark = null,
+        radius = dp(context, t.cornerDp).toFloat(),
+        stroke = dp(context, 2).toFloat(),
+        idleStroke = 0x26FFFFFF,
+        core = 0xFFE6F0FF.toInt(),
+    )
+
+    /** Gamer cards: each tile has its own neon color; focused = full glow + a running spark. */
+    fun neonCard(context: Context, t: Template, position: Int): Drawable {
+        val color = GAMER_NEONS[position % GAMER_NEONS.size]
+        return NeonDrawable(
+            fill = t.surface,
+            fillFocused = t.surfaceFocus,
+            neon = color,
+            spark = 0xFFFFFFFF.toInt(),
+            radius = dp(context, t.cornerDp).toFloat(),
+            stroke = dp(context, 2).toFloat(),
+            idleStroke = (color and 0x00FFFFFF) or (0x8C shl 24),
+        )
+    }
+
+    private val GAMER_NEONS = intArrayOf(
+        0xFFFF2BD6.toInt(), // magenta
+        0xFFFF3D7F.toInt(), // pink
+        0xFF3D7BFF.toInt(), // blue
+        0xFF00E5FF.toInt(), // cyan
+        0xFFA23DFF.toInt(), // violet
+    )
+
+    /** Round header buttons (search, network, settings): glass circle + accent rim on focus. */
+    fun headerButton(context: Context, t: Template): Drawable {
+        val focused = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0x33FFFFFF)
+            setStroke(dp(context, 2), t.accent)
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), focused)
+            addState(intArrayOf(), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0) })
+        }
+    }
 
     /** Soft glass highlight for focusable widgets (the free desktop's clock). */
     fun glassFocus(context: Context): Drawable {

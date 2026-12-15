@@ -85,6 +85,79 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Classic / Modern / Gamer: big clock + date on the left, round
+             search / network / settings buttons on the right. -->
+        <LinearLayout
+            android:id="@+id/top_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextClock
+                    android:id="@+id/top_clock"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:format12Hour="h:mm"
+                    android:format24Hour="HH:mm"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.02"
+                    android:shadowColor="#80000000"
+                    android:shadowRadius="8"
+                    android:textSize="46sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/top_date"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:shadowColor="#80000000"
+                    android:shadowRadius="6"
+                    android:textSize="17sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageView
+                android:id="@+id/top_search"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/nav_search"
+                android:focusable="true"
+                android:padding="12dp"
+                android:src="@drawable/ic_search" />
+
+            <ImageView
+                android:id="@+id/top_network"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="10dp"
+                android:contentDescription="@string/nav_network"
+                android:focusable="true"
+                android:padding="12dp"
+                android:src="@drawable/ic_wifi" />
+
+            <ImageView
+                android:id="@+id/top_settings"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="10dp"
+                android:contentDescription="@string/nav_settings"
+                android:focusable="true"
+                android:padding="11dp"
+                android:src="@drawable/ic_gear" />
+        </LinearLayout>
+
         <!-- "Your way" template only: the user's rows, built in CustomHome. Negative
              margin + padding: room for the focused tile to grow at the left edge. -->
         <ScrollView

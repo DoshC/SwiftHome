@@ -13,9 +13,9 @@
     <string name="template_minimal">A tu gusto</string>
     <string name="template_minimal_desc">Tú decides: mueve apps, crea filas con nombre y coloca recomendaciones y YouTube donde quieras. La opción más ligera.</string>
     <string name="template_classic">Clásico</string>
-    <string name="template_classic_desc">Filas de banners de apps de toda la vida, como Android TV.</string>
+    <string name="template_classic_desc">Tus apps favoritas en una fila sobre ondas de luz azul. Sencillo y de siempre.</string>
     <string name="template_modern">Moderno</string>
-    <string name="template_modern_desc">Cuadrícula de tiles redondeados con nombre sobre un degradado suave.</string>
+    <string name="template_modern_desc">Tarjetas de cristal esmerilado con nombre, en una cuadrícula ordenada.</string>
     <string name="template_premium">Premium</string>
     <string name="template_premium_desc">Estilo cine: app destacada sobre sus colores, panel lateral y tarjetas grandes.</string>
     <string name="row_your_apps">Tus apps</string>
@@ -29,7 +29,7 @@
     <string name="nav_your_apps">Tus apps</string>
     <string name="nav_all_apps_count">Todas las apps (%1$d)</string>
     <string name="template_gamer">Gamer</string>
-    <string name="template_gamer_desc">Cuadrícula oscura con brillo neón cian.</string>
+    <string name="template_gamer_desc">Tarjetas neón que brillan, con una chispa que recorre la app elegida.</string>
     <string name="dream_name">SwiftHome Paisajes</string>
     <string name="weather_clear">Despejado</string>
     <string name="weather_partly">Parcialmente nublado</string>
@@ -255,4 +255,6 @@
     <string name="menu_widget_remove">Quitar de la pantalla</string>
     <string name="customize_visible">Elegir qué apps se ven (%1$d quitadas)</string>
     <string name="customize_visible_title">Desmarca las apps que no quieras ver</string>
+    <string name="nav_network">Red</string>
+    <string name="nav_settings">Ajustes de SwiftHome</string>
 </resources>
