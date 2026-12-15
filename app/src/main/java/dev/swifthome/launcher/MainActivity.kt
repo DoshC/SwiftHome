@@ -64,6 +64,9 @@ class MainActivity : Activity() {
 
     // Reload the app list only after an install/uninstall/update, not on every return home.
     @Volatile private var appsDirty = true
+
+    // Whether [apps] holds square icons (true) or TV banners (false).
+    private var appsSquare = false
     private val packagesReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             appsDirty = true
@@ -125,7 +128,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         store = TemplateStore(this)
 
-        adapter = AppAdapter(::launch, ::onAppFocused)
+        adapter = AppAdapter(::launch, ::onAppFocused, onAllApps = ::showAllApps)
         appRow = findViewById<RecyclerView>(R.id.app_row).apply {
             setHasFixedSize(true)
             adapter = this@MainActivity.adapter
@@ -135,6 +138,21 @@ class MainActivity : Activity() {
             setOnClickListener { openSearch() }
             setOnLongClickListener { openTemplatePicker(); true }
         }
+
+        findViewById<View>(R.id.top_search).apply {
+            setOnClickListener { openSearch() }
+            setOnLongClickListener { openTemplatePicker(); true }
+        }
+        findViewById<View>(R.id.top_network).setOnClickListener { openNetworkSettings() }
+        findViewById<View>(R.id.top_settings).setOnClickListener { openSettingsMenu() }
+        // The date follows the clock: refreshed whenever the minute changes.
+        findViewById<TextClock>(R.id.top_clock).addTextChangedListener(
+            object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) = updateDate()
+            },
+        )
 
         pickAdapter = PickAdapter(io, ::openPick, ::onPickFocused)
         pickRow = findViewById<RecyclerView>(R.id.picks_row).apply {
@@ -194,6 +212,10 @@ class MainActivity : Activity() {
         super.onResume()
         applyTemplate(store.current)
         if (applied?.layout == AppLayout.CUSTOM) applyCustomLook()
+        if (applied?.tile != TileStyle.BANNER) {
+            updateDate()
+            updateNetworkIcon()
+        }
         refreshApps()
         // Google TV: the Home key needs HomeService; offer to switch it on (once per start).
         if (store.selected != null) HomeSetup.maybeAsk(this)
@@ -210,6 +232,7 @@ class MainActivity : Activity() {
         // Leaving for an app: drop the intro and its photos right away.
         hideIntro(animate = false)
         if (customHome.isMoving) customHome.finishMove() // HOME/app opened mid-move: keep the spot
+        if (allAppsShown) collapseAllApps(refocus = false) // back home = the short list again
         landscape = null // a fresh landscape is picked on the next visit
         heroEntry = null
         heroPick = null
@@ -300,6 +323,7 @@ class MainActivity : Activity() {
     /** HERO: Back opens the panel, folds its app list, or closes it. Elsewhere it does nothing. */
     private fun onBack() {
         if (applied?.layout == AppLayout.CUSTOM && customHome.isMoving) customHome.finishMove()
+        if (allAppsShown) collapseAllApps(refocus = true)
         if (applied?.layout != AppLayout.HERO) return
         when {
             !sidePanel.isOpen -> openPanel()
@@ -477,6 +501,137 @@ class MainActivity : Activity() {
         // "Your way" places the clock and the search bar itself, as blocks.
         (findViewById<View>(R.id.search_bar).parent as View).visibility = if (custom) View.GONE else View.VISIBLE
         if (!custom) findViewById<TextView>(R.id.hint_templates).setText(R.string.hint_templates)
+        applyDesignedLayout(t)
+    }
+
+    /**
+     * Classic / Modern / Gamer: painted background, clock + date and round
+     * buttons on top, square icons or cards, and a short list of apps that ends
+     * in an "All apps" tile.
+     */
+    private fun applyDesignedLayout(t: Template) {
+        val designed = t.tile != TileStyle.BANNER
+        findViewById<View>(R.id.top_bar).visibility = if (designed) View.VISIBLE else View.GONE
+        allAppsShown = false
+        val lp = appRow.layoutParams as LinearLayout.LayoutParams
+        if (!designed) {
+            lp.marginStart = 0
+            lp.topMargin = Styles.dp(this, 12)
+            appRow.setPadding(0, appRow.paddingTop, 0, appRow.paddingBottom)
+            appRow.layoutParams = lp
+            adapter.setLimit(Int.MAX_VALUE)
+            return
+        }
+        (findViewById<View>(R.id.search_bar).parent as View).visibility = View.GONE
+        findViewById<View>(R.id.row_title).visibility = View.GONE
+        findViewById<View>(R.id.hint_templates).visibility = View.GONE
+        findViewById<TextClock>(R.id.top_clock).apply {
+            setTextColor(t.text)
+            textSize = t.clockSp
+        }
+        findViewById<TextView>(R.id.top_date).setTextColor(t.textDim)
+        for (id in intArrayOf(R.id.top_search, R.id.top_network, R.id.top_settings)) {
+            findViewById<ImageView>(id).apply {
+                background = Styles.headerButton(this@MainActivity, t)
+                setColorFilter(t.text)
+            }
+        }
+        // Room around the edge tiles so their glow and zoom are not cut off.
+        val edge = Styles.dp(this, 14)
+        lp.marginStart = -edge
+        lp.topMargin = (resources.displayMetrics.heightPixels * t.topGap).toInt()
+        appRow.layoutParams = lp
+        appRow.setPadding(edge, Styles.dp(this, 14), edge, Styles.dp(this, 14))
+        adapter.setLimit(shortListSize(t))
+        updateDate()
+        updateNetworkIcon()
+    }
+
+    // Classic / Modern / Gamer: every app shown (after "All apps"), until Back or leaving home.
+    private var allAppsShown = false
+
+    private fun shortListSize(t: Template): Int =
+        if (t.rows <= 0) Int.MAX_VALUE else (gridColumns(t) * t.rows - 1).coerceAtLeast(1)
+
+    private fun showAllApps() {
+        val first = shortListSize(applied ?: return)
+        allAppsShown = true
+        adapter.setLimit(Int.MAX_VALUE)
+        // Land on the first app that was hidden.
+        appRow.post {
+            appRow.scrollToPosition(first)
+            appRow.post { appRow.findViewHolderForAdapterPosition(first)?.itemView?.requestFocus() }
+        }
+    }
+
+    private fun collapseAllApps(refocus: Boolean) {
+        allAppsShown = false
+        applied?.let { adapter.setLimit(shortListSize(it)) }
+        if (refocus) focusFirstApp() else appRow.scrollToPosition(0)
+    }
+
+    /** Popular streaming apps first (like the picture on the box), then A-Z. */
+    private fun favouritesFirst(list: List<AppEntry>): List<AppEntry> =
+        list.sortedBy { e ->
+            FAVOURITES.indexOfFirst { e.component.packageName.startsWith(it) }.let { if (it < 0) Int.MAX_VALUE else it }
+        }
+
+    /** "Lun, 13 Dic": the locale's short date, each word capitalized, no abbreviation dots. */
+    private fun updateDate() {
+        val locale = java.util.Locale.getDefault()
+        val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEdMMM")
+        val text = java.text.SimpleDateFormat(pattern, locale).format(java.util.Date())
+            .replace(".", "")
+            .split(" ")
+            .joinToString(" ") { w -> w.replaceFirstChar { it.titlecase(locale) } }
+        findViewById<TextView>(R.id.top_date).text = text
+    }
+
+    private fun updateNetworkIcon() {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        val icon = when {
+            caps == null -> R.drawable.ic_wifi_off
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> R.drawable.ic_ethernet
+            else -> R.drawable.ic_wifi
+        }
+        findViewById<ImageView>(R.id.top_network).setImageResource(icon)
+    }
+
+    private fun openNetworkSettings() {
+        for (action in listOf(Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_SETTINGS)) {
+            try {
+                startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Try the next one.
+            }
+        }
+        Toast.makeText(this, R.string.error_launch, Toast.LENGTH_SHORT).show()
+    }
+
+    /** The gear: style, clean-up, performance and the TV's own settings. */
+    private fun openSettingsMenu() {
+        TvMenu.show(
+            this,
+            getString(R.string.nav_settings),
+            listOf(
+                TvMenuItem(getString(R.string.nav_style), R.drawable.ic_style) { openTemplatePicker() },
+                TvMenuItem(getString(R.string.nav_cleanup), R.drawable.ic_clean) {
+                    startActivity(Intent(this, CleanupActivity::class.java))
+                },
+                TvMenuItem(getString(R.string.nav_performance), R.drawable.ic_speed) {
+                    startActivity(Intent(this, PerformanceActivity::class.java))
+                },
+                TvMenuItem(getString(R.string.nav_tv_settings), R.drawable.ic_gear) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(this, R.string.error_launch, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            ),
+        )
     }
 
     /** "Your way": the background color is the user's choice. */
@@ -829,11 +984,15 @@ class MainActivity : Activity() {
     private fun gridColumns(t: Template): Int {
         val metrics = resources.displayMetrics
         val usable = metrics.widthPixels - Styles.dp(this, 96)
-        val cell = Styles.dp(this, t.tileWidthDp + 20)
+        val gap = if (t.tile == TileStyle.CARD) 16 else 20 // the tile layouts' end margins
+        val cell = Styles.dp(this, t.tileWidthDp + gap)
         return (usable / cell).coerceAtLeast(1)
     }
 
     private fun refreshApps() {
+        // Classic / Modern / Gamer show square icons, the others TV banners.
+        val square = applied?.let { it.tile != TileStyle.BANNER } ?: false
+        if (square != appsSquare) appsDirty = true
         if (!appsDirty && apps.isNotEmpty()) {
             // Nothing installed or removed since last time: skip reloading every
             // banner and icon (the slowest part of coming back home).
@@ -843,19 +1002,24 @@ class MainActivity : Activity() {
         appsDirty = false
         appsIo.execute {
             val loaded = try {
-                AppRepository(applicationContext).loadApps()
+                AppRepository(applicationContext).loadApps(squareIcons = square)
             } catch (_: RuntimeException) {
                 appsDirty = true // package manager hiccup: try again next time
                 return@execute
             }
-            runOnUiThread { onAppsLoaded(loaded) }
+            runOnUiThread {
+                appsSquare = square
+                onAppsLoaded(loaded)
+            }
         }
     }
 
     private fun onAppsLoaded(apps: List<AppEntry>) {
         if (isDestroyed) return
         this.apps = apps
-        adapter.submit(apps)
+        val designed = applied?.let { it.tile != TileStyle.BANNER } == true
+        adapter.submit(if (designed) favouritesFirst(apps) else apps)
+        if (designed && !appRow.hasFocus() && currentFocus == null) focusFirstApp()
         applied?.let { sidePanel.bind(it, apps) }
         applied?.takeIf { it.layout == AppLayout.CUSTOM }?.let { t ->
             customHome.bind(t, apps)
@@ -944,6 +1108,21 @@ class MainActivity : Activity() {
     companion object {
         /** Boolean extra: open with the landscape intro (set at boot by [HomeService]). */
         const val EXTRA_AMBIENT = "dev.swifthome.launcher.extra.AMBIENT"
+
+        /** Package prefixes shown first by Classic / Modern / Gamer, in this order. */
+        private val FAVOURITES = listOf(
+            "com.google.android.youtube.tv",
+            "com.netflix.",
+            "com.disney.disneyplus",
+            "com.amazon.amazonvideo",
+            "com.wbd.stream",
+            "com.hbo.",
+            "com.spotify.",
+            "tv.twitch.",
+            "com.zhiliaoapp.",
+            "com.tiktok.",
+            "com.android.vending",
+        )
 
         private const val HERO_DELAY_MS = 180L
         private const val FADE_MS = 120L

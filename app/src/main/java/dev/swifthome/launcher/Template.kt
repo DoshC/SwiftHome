@@ -14,6 +14,21 @@ enum class AppLayout {
     CUSTOM,
 }
 
+/** What one app tile looks like (ROW/GRID templates). */
+enum class TileStyle {
+    /** The app's TV banner, 16:9. */
+    BANNER,
+
+    /** The square app icon with its name underneath (Classic). */
+    ICON,
+
+    /** A card holding the icon and the name inside it (Modern, Gamer). */
+    CARD,
+}
+
+/** Painted background art, rendered once (see [SceneDrawable]). */
+enum class Scene { NONE, WAVES, GLASS, NEON }
+
 /** When the app name is shown under a tile. */
 enum class LabelMode { ALWAYS, ON_FOCUS, NEVER }
 
@@ -43,6 +58,14 @@ enum class Template(
     val glow: Boolean,
     /** Accent outline on focus; when false the card lifts with a shadow instead. */
     val focusBorder: Boolean = true,
+    val tile: TileStyle = TileStyle.BANNER,
+    val scene: Scene = Scene.NONE,
+    /** Rows of tiles shown before the "All apps" tile (0 = show every app). */
+    val rows: Int = 0,
+    /** Icon size inside a [TileStyle.CARD]. */
+    val iconDp: Int = 0,
+    /** Gap above the tiles, as a fraction of the screen height. */
+    val topGap: Float = 0f,
 ) {
     MINIMAL(
         id = "minimal",
@@ -68,41 +91,50 @@ enum class Template(
         id = "classic",
         title = R.string.template_classic,
         description = R.string.template_classic_desc,
-        background = 0xFF0B0D12.toInt(),
-        backgroundEnd = 0xFF0B0D12.toInt(),
-        surface = 0xFF1A1D26.toInt(),
-        surfaceFocus = 0xFF2A2F3D.toInt(),
-        accent = 0xFF4F8CFF.toInt(),
-        text = 0xFFF2F4F8.toInt(),
-        textDim = 0xFF8A90A0.toInt(),
+        background = 0xFF050B1E.toInt(),
+        backgroundEnd = 0xFF0A1C4F.toInt(),
+        surface = 0x00000000,
+        surfaceFocus = 0x3318307A,
+        accent = 0xFF3D7BFF.toInt(),
+        text = 0xFFF2F6FF.toInt(),
+        textDim = 0xFFA9B8DA.toInt(),
         layout = AppLayout.ROW,
-        labels = LabelMode.ON_FOCUS,
-        tileWidthDp = 192,
-        tileHeightDp = 108,
-        cornerDp = 14,
-        focusScale = 1.12f,
-        clockSp = 28f,
+        labels = LabelMode.ALWAYS,
+        tileWidthDp = 116,
+        tileHeightDp = 116,
+        cornerDp = 24,
+        focusScale = 1.1f,
+        clockSp = 46f,
         glow = false,
+        tile = TileStyle.ICON,
+        scene = Scene.WAVES,
+        rows = 1,
+        topGap = 0.13f,
     ),
     MODERN(
         id = "modern",
         title = R.string.template_modern,
         description = R.string.template_modern_desc,
-        background = 0xFF14161C.toInt(),
-        backgroundEnd = 0xFF232733.toInt(),
-        surface = 0xFF262A36.toInt(),
-        surfaceFocus = 0xFF363C4D.toInt(),
-        accent = 0xFF7CC4FF.toInt(),
+        background = 0xFF1A1D24.toInt(),
+        backgroundEnd = 0xFF2B2F3A.toInt(),
+        surface = 0x14FFFFFF,
+        surfaceFocus = 0x29FFFFFF,
+        accent = 0xFF5AA0FF.toInt(),
         text = 0xFFF5F7FA.toInt(),
-        textDim = 0xFF9AA1B2.toInt(),
+        textDim = 0xFFB4BAC8.toInt(),
         layout = AppLayout.GRID,
         labels = LabelMode.ALWAYS,
-        tileWidthDp = 176,
-        tileHeightDp = 99,
-        cornerDp = 22,
-        focusScale = 1.1f,
-        clockSp = 32f,
+        tileWidthDp = 148,
+        tileHeightDp = 124,
+        cornerDp = 20,
+        focusScale = 1.08f,
+        clockSp = 46f,
         glow = false,
+        tile = TileStyle.CARD,
+        scene = Scene.GLASS,
+        rows = 2,
+        iconDp = 56,
+        topGap = 0.05f,
     ),
     PREMIUM(
         id = "premium",
@@ -129,21 +161,26 @@ enum class Template(
         id = "gamer",
         title = R.string.template_gamer,
         description = R.string.template_gamer_desc,
-        background = 0xFF07060D.toInt(),
-        backgroundEnd = 0xFF1A0F2E.toInt(),
-        surface = 0xFF151025.toInt(),
-        surfaceFocus = 0xFF241A40.toInt(),
-        accent = 0xFF00F0FF.toInt(),
-        text = 0xFFF0EAFF.toInt(),
-        textDim = 0xFF9C8CC8.toInt(),
-        layout = AppLayout.GRID,
-        labels = LabelMode.ON_FOCUS,
-        tileWidthDp = 176,
-        tileHeightDp = 99,
-        cornerDp = 8,
-        focusScale = 1.14f,
-        clockSp = 32f,
+        background = 0xFF05030C.toInt(),
+        backgroundEnd = 0xFF12082C.toInt(),
+        surface = 0xCC0C0820.toInt(),
+        surfaceFocus = 0xE6180E36.toInt(),
+        accent = 0xFFFF2BD6.toInt(),
+        text = 0xFFF4EEFF.toInt(),
+        textDim = 0xFFB3A6DA.toInt(),
+        layout = AppLayout.ROW,
+        labels = LabelMode.ALWAYS,
+        tileWidthDp = 128,
+        tileHeightDp = 136,
+        cornerDp = 14,
+        focusScale = 1.1f,
+        clockSp = 46f,
         glow = true,
+        tile = TileStyle.CARD,
+        scene = Scene.NEON,
+        rows = 1,
+        iconDp = 64,
+        topGap = 0.22f,
     );
 
     companion object {

@@ -11,7 +11,8 @@ import android.content.pm.PackageManager
  */
 class AppRepository(private val context: Context) {
 
-    fun loadApps(): List<AppEntry> {
+    /** [squareIcons]: skip banners and load app icons (Classic / Modern / Gamer tiles). */
+    fun loadApps(squareIcons: Boolean = false): List<AppEntry> {
         val pm = context.packageManager
         val self = context.packageName
         val seen = HashSet<String>()
@@ -22,7 +23,7 @@ class AppRepository(private val context: Context) {
             for (info in pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)) {
                 val ai = info.activityInfo
                 if (ai.packageName == self || !seen.add(ai.packageName)) continue
-                val banner = if (preferBanner) ai.loadBanner(pm) else null
+                val banner = if (preferBanner && !squareIcons) ai.loadBanner(pm) else null
                 result += AppEntry(
                     label = info.loadLabel(pm).toString(),
                     component = ComponentName(ai.packageName, ai.name),
