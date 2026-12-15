@@ -42,6 +42,14 @@ class PanelOverlay(private val context: Context) {
         io.execute { apps = AppRepository(context).loadApps() }
     }
 
+    /**
+     * The TV is short on RAM (we sit in the background while a video plays):
+     * drop the preloaded banners. The next [show] loads them again.
+     */
+    fun trim() {
+        if (root == null) apps = emptyList()
+    }
+
     fun show() {
         if (root != null) return
         val t = TemplateStore(context).current

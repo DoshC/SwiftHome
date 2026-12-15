@@ -120,6 +120,13 @@ class HomeService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Running apps (the video being watched) come first on a 2 GB TV.
+        @Suppress("DEPRECATION")
+        if (level >= TRIM_MEMORY_RUNNING_LOW) overlay?.trim()
+    }
+
     private fun openHome(fromBoot: Boolean) {
         // The stock launcher can fire several window events in a row.
         val now = SystemClock.elapsedRealtime()

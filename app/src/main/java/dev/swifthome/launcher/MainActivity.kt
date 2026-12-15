@@ -56,7 +56,19 @@ import java.util.concurrent.Executors
  */
 class MainActivity : Activity() {
 
+    // Pictures and network (TMDB, YouTube, landscapes): can wait up to the network timeout.
     private val io = Executors.newSingleThreadExecutor()
+
+    // The app list only: never queued behind a slow download, so the home is never empty.
+    private val appsIo = Executors.newSingleThreadExecutor()
+
+    // Reload the app list only after an install/uninstall/update, not on every return home.
+    @Volatile private var appsDirty = true
+    private val packagesReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            appsDirty = true
+        }
+    }
     private lateinit var adapter: AppAdapter
     private lateinit var appRow: RecyclerView
     private lateinit var store: TemplateStore
@@ -64,7 +76,7 @@ class MainActivity : Activity() {
 
     // HERO templates: featured app + ambient backdrop, updated shortly after focus settles.
     private val ui = Handler(Looper.getMainLooper())
-    private var heroEntry: AppEntry? = null
+    @Volatile private var heroEntry: AppEntry? = null
     private var pendingHero: AppEntry? = null
     private val ambientCache = HashMap<String, BitmapDrawable>()
     private val showPendingHero = Runnable { pendingHero?.let(::showHero) }
@@ -72,7 +84,7 @@ class MainActivity : Activity() {
     // HERO templates: "trending this week" shelf (TMDB).
     private lateinit var pickAdapter: PickAdapter
     private lateinit var pickRow: RecyclerView
-    private var heroPick: Pick? = null
+    @Volatile private var heroPick: Pick? = null
     private var pendingPick: Pick? = null
     private val showPendingPick = Runnable { pendingPick?.let(::showPickHero) }
     private var picksMode = false
@@ -150,6 +162,21 @@ class MainActivity : Activity() {
             IntentFilter(Intent.ACTION_SCREEN_ON),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        ContextCompat.registerReceiver(
+            this,
+            packagesReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_CHANGED) // enabled/disabled (e.g. "Clean up TV")
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        // Old cached pictures pile up on TVs with little storage; trim once per start.
+        val cache = cacheDir
+        io.execute { Net.pruneCache(cache) }
         if (store.selected == null) {
             openTemplatePicker()
         } else {
@@ -236,9 +263,11 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         unregisterReceiver(screenOnReceiver)
+        unregisterReceiver(packagesReceiver)
         hideIntro(animate = false)
         ui.removeCallbacksAndMessages(null)
         io.shutdownNow()
+        appsIo.shutdownNow()
         super.onDestroy()
     }
 
@@ -586,6 +615,8 @@ class MainActivity : Activity() {
         } else if (Picks.isStreaming(pkg)) {
             // Netflix, Prime...: what is most popular on that service right now.
             io.execute {
+                // Scrolled past this tile while earlier downloads ran: don't fetch for it.
+                if (heroEntry != entry) return@execute
                 val top = Picks.topFor(applicationContext, pkg)
                 val bmp = top?.let(::heroImage)
                 ui.post {
@@ -607,6 +638,7 @@ class MainActivity : Activity() {
 
     private fun loadYouTube(entry: AppEntry) {
         io.execute {
+            if (heroEntry != entry) return@execute
             val videos = try {
                 YouTubeFeed(applicationContext).latest()
             } catch (_: Exception) {
@@ -631,6 +663,7 @@ class MainActivity : Activity() {
         val cacheDir = cacheDir
         val m = resources.displayMetrics
         io.execute {
+            if (heroEntry != entry) return@execute
             val bmp = listOf(video.thumbHd, video.thumbSd).firstNotNullOfOrNull { url ->
                 try {
                     val file = File(cacheDir, "yt_" + Integer.toHexString(url.hashCode()) + ".jpg")
@@ -763,6 +796,7 @@ class MainActivity : Activity() {
         animateHeroText()
 
         io.execute {
+            if (heroPick != pick) return@execute
             val bmp = heroImage(pick)
             ui.post {
                 if (isDestroyed || heroPick != pick || bmp == null) return@post
@@ -800,25 +834,39 @@ class MainActivity : Activity() {
     }
 
     private fun refreshApps() {
-        io.execute {
-            val apps = AppRepository(applicationContext).loadApps()
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                this.apps = apps
-                adapter.submit(apps)
-                applied?.let { sidePanel.bind(it, apps) }
-                applied?.takeIf { it.layout == AppLayout.CUSTOM }?.let { t ->
-                    customHome.bind(t, apps)
-                    customHome.focusFirst()
-                }
-                if (applied?.layout == AppLayout.HERO) {
-                    loadPicks()
-                    // Start on the first card so the featured block is never empty.
-                    if (heroEntry == null) apps.firstOrNull()?.let(::showHero)
-                    if (!appRow.hasFocus() && !sidePanel.isOpen) {
-                        focusFirstApp()
-                    }
-                }
+        if (!appsDirty && apps.isNotEmpty()) {
+            // Nothing installed or removed since last time: skip reloading every
+            // banner and icon (the slowest part of coming back home).
+            onAppsLoaded(apps)
+            return
+        }
+        appsDirty = false
+        appsIo.execute {
+            val loaded = try {
+                AppRepository(applicationContext).loadApps()
+            } catch (_: RuntimeException) {
+                appsDirty = true // package manager hiccup: try again next time
+                return@execute
+            }
+            runOnUiThread { onAppsLoaded(loaded) }
+        }
+    }
+
+    private fun onAppsLoaded(apps: List<AppEntry>) {
+        if (isDestroyed) return
+        this.apps = apps
+        adapter.submit(apps)
+        applied?.let { sidePanel.bind(it, apps) }
+        applied?.takeIf { it.layout == AppLayout.CUSTOM }?.let { t ->
+            customHome.bind(t, apps)
+            customHome.focusFirst()
+        }
+        if (applied?.layout == AppLayout.HERO) {
+            loadPicks()
+            // Start on the first card so the featured block is never empty.
+            if (heroEntry == null) apps.firstOrNull()?.let(::showHero)
+            if (!appRow.hasFocus() && !sidePanel.isOpen) {
+                focusFirstApp()
             }
         }
     }

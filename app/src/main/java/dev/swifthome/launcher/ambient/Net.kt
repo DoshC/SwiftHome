@@ -38,12 +38,45 @@ internal object Net {
 
     /** Downloads [url] into [file] once; later calls reuse the cached copy. */
     fun cached(url: String, file: File): File {
-        if (file.length() > 0) return file
-        val tmp = File(file.parentFile, file.name + ".part")
-        tmp.writeBytes(bytes(url))
-        tmp.renameTo(file)
+        if (file.length() > 0) {
+            file.setLastModified(System.currentTimeMillis()) // recently used: pruned last
+            return file
+        }
+        // Unique temp name: two threads fetching the same picture can't corrupt each other.
+        val tmp = File.createTempFile(file.name, ".part", file.parentFile)
+        try {
+            tmp.writeBytes(bytes(url))
+            if (!tmp.renameTo(file) && file.length() <= 0) throw java.io.IOException("rename failed")
+        } finally {
+            tmp.delete()
+        }
         return file
     }
+
+    /**
+     * Keeps the picture cache small on TVs with little storage: deletes leftovers
+     * of interrupted downloads, pictures unused for [MAX_AGE_MS], and then the
+     * least recently used ones until the cache fits in [MAX_CACHE_BYTES].
+     * Only top-level files of [dir] (the landscapes folder manages itself).
+     */
+    fun pruneCache(dir: File) {
+        val files = dir.listFiles { f -> f.isFile && (f.name.endsWith(".jpg") || f.name.endsWith(".part")) } ?: return
+        val now = System.currentTimeMillis()
+        val keep = ArrayList<File>()
+        for (f in files) {
+            val stale = f.name.endsWith(".part") || now - f.lastModified() > MAX_AGE_MS
+            if (stale) f.delete() else keep += f
+        }
+        var total = keep.sumOf { it.length() }
+        for (f in keep.sortedBy { it.lastModified() }) {
+            if (total <= MAX_CACHE_BYTES) break
+            total -= f.length()
+            f.delete()
+        }
+    }
+
+    private const val MAX_AGE_MS = 14L * 24 * 60 * 60 * 1000
+    private const val MAX_CACHE_BYTES = 60L * 1024 * 1024
 
     /**
      * Decodes an image no larger than needed for [maxW]x[maxH], as RGB_565
