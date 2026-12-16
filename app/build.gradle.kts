@@ -12,8 +12,8 @@ android {
         applicationId = "dev.swifthome.launcher"
         minSdk = 23
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0-beta"
+        versionCode = 4
+        versionName = "0.4.0-beta"
     }
 
     buildTypes {
@@ -30,6 +30,11 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // Only our own languages: drops dozens of unused library translations from the APK.
+    androidResources {
+        localeFilters += listOf("en", "es")
     }
 
     buildFeatures {
