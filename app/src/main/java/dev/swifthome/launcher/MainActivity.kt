@@ -39,6 +39,7 @@ import dev.swifthome.launcher.custom.CustomizeActivity
 import dev.swifthome.launcher.custom.HomeLayout
 import dev.swifthome.launcher.custom.Wallpapers
 import dev.swifthome.launcher.perf.PerformanceActivity
+import dev.swifthome.launcher.ambient.Games
 import dev.swifthome.launcher.ambient.Landscapes
 import dev.swifthome.launcher.ambient.Net
 import dev.swifthome.launcher.ambient.Pick
@@ -210,7 +211,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        val before = applied
         applyTemplate(store.current)
+        // Same design as before: refresh its recommendations (free while the cache is fresh).
+        applied?.takeIf { it === before && it.tile != TileStyle.BANNER }?.let(::loadDesignedPicks)
         if (applied?.layout == AppLayout.CUSTOM) applyCustomLook()
         if (applied?.tile != TileStyle.BANNER) {
             updateDate()
@@ -545,6 +549,8 @@ class MainActivity : Activity() {
         adapter.setLimit(shortListSize(t))
         updateDate()
         updateNetworkIcon()
+        designedPicks = emptyList()
+        loadDesignedPicks(t)
     }
 
     // Classic / Modern / Gamer: every app shown (after "All apps"), until Back or leaving home.
@@ -557,6 +563,7 @@ class MainActivity : Activity() {
         val first = shortListSize(applied ?: return)
         allAppsShown = true
         adapter.setLimit(Int.MAX_VALUE)
+        showDesignedPicks()
         // Land on the first app that was hidden.
         appRow.post {
             appRow.scrollToPosition(first)
@@ -567,7 +574,51 @@ class MainActivity : Activity() {
     private fun collapseAllApps(refocus: Boolean) {
         allAppsShown = false
         applied?.let { adapter.setLimit(shortListSize(it)) }
+        showDesignedPicks()
         if (refocus) focusFirstApp() else appRow.scrollToPosition(0)
+    }
+
+    // Classic / Modern / Gamer: recommendations under the apps (TMDB titles, or games on Gamer).
+    private var designedPicks: List<Pick> = emptyList()
+
+    private fun loadDesignedPicks(t: Template) {
+        val ctx = applicationContext
+        io.execute {
+            val list = try {
+                if (t.scene == Scene.NEON) Games.cached(ctx) else Picks.cached(ctx)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            runOnUiThread {
+                if (isDestroyed || applied != t) return@runOnUiThread
+                if (list == designedPicks) return@runOnUiThread // unchanged: keep focus and scroll
+                designedPicks = list
+                pickAdapter.submit(list, t)
+                showDesignedPicks()
+            }
+        }
+    }
+
+    /** Shows the row when there is something in it and the full app list is not open. */
+    private fun showDesignedPicks() {
+        val t = applied ?: return
+        if (t.tile == TileStyle.BANNER) return
+        val show = designedPicks.isNotEmpty() && !allAppsShown
+        val vis = if (show) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.picks_title).apply {
+            visibility = vis
+            setText(if (t.scene == Scene.NEON) R.string.games_title else R.string.picks_title)
+            setTextColor(t.text)
+            textSize = 18f
+            setShadowLayer(6f, 0f, 0f, 0x80000000.toInt())
+        }
+        pickRow.visibility = vis
+        pickRow.setPadding(Styles.dp(this, 2), Styles.dp(this, 12), 0, Styles.dp(this, 22))
+        // With the row underneath, the apps move up to leave it room.
+        val gap = if (show) t.topGapWithPicks else t.topGap
+        appRow.layoutParams = (appRow.layoutParams as LinearLayout.LayoutParams).apply {
+            topMargin = (resources.displayMetrics.heightPixels * gap).toInt()
+        }
     }
 
     /** Popular streaming apps first (like the picture on the box), then A-Z. */
@@ -1060,7 +1111,12 @@ class MainActivity : Activity() {
     }
 
     private fun openPick(pick: Pick) {
-        if (!Picks.open(this, pick)) Toast.makeText(this, R.string.error_launch, Toast.LENGTH_SHORT).show()
+        // Games open nothing: the note says where to get them.
+        if (pick.image != null) {
+            Toast.makeText(this, pick.overview, Toast.LENGTH_LONG).show()
+        } else if (!Picks.open(this, pick)) {
+            Toast.makeText(this, R.string.error_launch, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openTemplatePicker() {

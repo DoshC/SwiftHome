@@ -75,11 +75,15 @@ class PickAdapter(
             pick = p
             val t = template
             val ctx = itemView.context
+            // Classic / Modern / Gamer have square app tiles: pictures get their own 16:9 card.
+            val designed = t.tile != TileStyle.BANNER
+            val w = Styles.dp(ctx, if (designed) DESIGNED_W_DP else t.tileWidthDp)
+            val h = Styles.dp(ctx, if (designed) DESIGNED_H_DP else t.tileHeightDp)
             art.layoutParams = art.layoutParams.apply {
-                width = Styles.dp(ctx, t.tileWidthDp)
-                height = Styles.dp(ctx, t.tileHeightDp)
+                width = w
+                height = h
             }
-            label.layoutParams = label.layoutParams.apply { width = Styles.dp(ctx, t.tileWidthDp) }
+            label.layoutParams = label.layoutParams.apply { width = w }
             art.background = Styles.focusable(ctx, t)
             art.contentDescription = p.title
             label.text = p.title
@@ -112,5 +116,7 @@ class PickAdapter(
         const val FOCUS_ANIM_MS = 140L
         const val CARD_W = 300
         const val CARD_H = 169
+        const val DESIGNED_W_DP = 208
+        const val DESIGNED_H_DP = 104
     }
 }

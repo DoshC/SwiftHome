@@ -66,6 +66,8 @@ enum class Template(
     val iconDp: Int = 0,
     /** Gap above the tiles, as a fraction of the screen height. */
     val topGap: Float = 0f,
+    /** [topGap] when the recommendations row is shown underneath the apps. */
+    val topGapWithPicks: Float = topGap,
 ) {
     MINIMAL(
         id = "minimal",
@@ -109,7 +111,8 @@ enum class Template(
         tile = TileStyle.ICON,
         scene = Scene.WAVES,
         rows = 1,
-        topGap = 0.13f,
+        topGap = 0.38f,
+        topGapWithPicks = 0.12f,
     ),
     MODERN(
         id = "modern",
@@ -135,6 +138,7 @@ enum class Template(
         rows = 2,
         iconDp = 56,
         topGap = 0.05f,
+        topGapWithPicks = 0.01f,
     ),
     PREMIUM(
         id = "premium",
@@ -181,6 +185,7 @@ enum class Template(
         rows = 1,
         iconDp = 64,
         topGap = 0.22f,
+        topGapWithPicks = 0.08f,
     );
 
     companion object {

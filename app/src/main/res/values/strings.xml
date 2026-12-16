@@ -42,6 +42,11 @@
     <string name="weather_storm">Storm</string>
     <string name="picks_title">Popular on your apps</string>
     <string name="picks_on">On %1$s</string>
+    <string name="games_title">Games right now</string>
+    <string name="games_free_title">Free: %1$s</string>
+    <string name="games_steam_where">%1$s: one of the top sellers on Steam (PC)</string>
+    <string name="games_epic_where">%1$s is free on the Epic Games Store until %2$s: claim it at store.epicgames.com</string>
+    <string name="games_epic_where_nodate">%1$s is free on the Epic Games Store this week: claim it at store.epicgames.com</string>
     <string name="picks_open_in">Press OK to watch on %1$s</string>
     <string name="picks_need_key">Add a free TMDB key to see trending movies and shows here.</string>
     <string name="photo_credit">Photo: %1$s</string>
