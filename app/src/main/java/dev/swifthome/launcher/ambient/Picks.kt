@@ -19,6 +19,8 @@ data class Pick(
     val overview: String,
     val providerName: String?,
     val providerPackage: String?,
+    /** Full picture URL for non-TMDB picks (games); TMDB picks use [backdropPath]. */
+    val image: String? = null,
 )
 
 /**
@@ -221,7 +223,7 @@ class Picks(private val context: Context) {
         }
 
         /** TMDB image URL; [size] like "w300" (cards), "w780" (small card), "w1280" (full screen). */
-        fun imageUrl(pick: Pick, size: String) = "$IMAGES/$size${pick.backdropPath}"
+        fun imageUrl(pick: Pick, size: String) = pick.image ?: "$IMAGES/$size${pick.backdropPath}"
 
         /** Opens the app streaming [pick]. Returns false when none is installed. */
         fun open(context: Context, pick: Pick): Boolean {

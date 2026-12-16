@@ -41,6 +41,11 @@
     <string name="weather_storm">Tormenta</string>
     <string name="picks_title">Populares en tus apps</string>
     <string name="picks_on">En %1$s</string>
+    <string name="games_title">Juegos del momento</string>
+    <string name="games_free_title">Gratis: %1$s</string>
+    <string name="games_steam_where">%1$s: de lo más vendido en Steam (PC)</string>
+    <string name="games_epic_where">%1$s está gratis en Epic Games Store hasta el %2$s: reclámalo en store.epicgames.com</string>
+    <string name="games_epic_where_nodate">%1$s está gratis en Epic Games Store esta semana: reclámalo en store.epicgames.com</string>
     <string name="picks_open_in">Pulsa OK para ver en %1$s</string>
     <string name="picks_need_key">Añade una clave gratis de TMDB para ver aquí pelis y series en tendencia.</string>
     <string name="photo_credit">Foto: %1$s</string>
